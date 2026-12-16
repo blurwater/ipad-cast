@@ -24,6 +24,8 @@ export const duration = (seconds) => (seconds % 60 ? `${seconds} 秒` : `${secon
 export const isTouchApple = () =>
   /iPad|iPhone/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 
+export const isChromebook = () => /\bCrOS\b/.test(navigator.userAgent);
+
 /** iPad 上不是 Safari 的瀏覽器（Chrome、Edge、LINE 內建的瀏覽器等），回傳它的名字。這些一切到背景就會停止投放 */
 export function otherAppleBrowser() {
   if (!isTouchApple()) return '';

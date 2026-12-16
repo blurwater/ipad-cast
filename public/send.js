@@ -2,9 +2,9 @@
 Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
 授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
 */
-// iPad 端：擷取螢幕，送到電腦
+// 投放端（iPad、Chromebook）：擷取螢幕，送到電腦
 import {
-  $, candidateQueue, connectRoom, deviceToken, duration, formatCode, isTouchApple, keepAwake,
+  $, candidateQueue, connectRoom, deviceToken, duration, formatCode, isChromebook, isTouchApple, keepAwake,
   otherAppleBrowser, randomToken, readSession, writeSession,
 } from './common.js';
 import { backdrop, confetti, pointerGlow } from './fx.js';
@@ -15,6 +15,9 @@ const ANSWER_TIMEOUT_MS = 8_000;
 const DISCONNECT_GRACE_MS = 4_000; // 短暫中斷常會自己恢復，先等一下
 const SLOW_CONNECT_MS = 20_000;
 const LIMIT_GRACE_S = 2;           // 時間到由電腦端結束；電腦沒有動作的話，多等這麼久就自己停
+
+// Chromebook 可以選整個螢幕、視窗或分頁，先幫忙停在「整個螢幕」，切換 App 才看得到。Safari 不需要，維持原樣
+const CAPTURE = isChromebook() ? { video: { displaySurface: 'monitor' }, monitorTypeSurfaces: 'include' } : { video: true };
 
 const stayAwake = keepAwake();
 let pairing = null;   // { code, token, key? }
@@ -176,7 +179,7 @@ $('start').onclick = async () => {
   let captured;
   try {
     // 一定要在點按的當下直接呼叫，前面不能有 await，否則 Safari 會拒絕
-    captured = await navigator.mediaDevices.getDisplayMedia({ video: true });
+    captured = await navigator.mediaDevices.getDisplayMedia(CAPTURE);
   } catch (err) {
     return showReady(
       err.name === 'NotAllowedError' || err.name === 'AbortError'
@@ -273,7 +276,7 @@ function openPeer() {
           endsAt ||= Date.now() + limit * 1000;
           room.send({ t: 'started' });
         }
-        setCastStatus('正在投放', '現在可以切換到其他 App。請留意電腦畫面有沒有跟著動。');
+        setCastStatus('正在投放', castHint());
         break;
       case 'disconnected':
         setCastStatus('連線不穩', '正在重新連線。');
@@ -388,6 +391,14 @@ screen.orientation?.addEventListener('change', () => checkFacing(true));
 function control(msg) {
   if (peer?.channel?.readyState === 'open') peer.channel.send(JSON.stringify(msg));
 }
+/** 只分享視窗或分頁時，切到別的 App 電腦看不到，要說清楚 */
+function castHint() {
+  const { displaySurface } = stream?.getVideoTracks()[0]?.getSettings() ?? {};
+  if (isChromebook() && (displaySurface === 'window' || displaySurface === 'browser')) {
+    return `現在只分享一個${displaySurface === 'window' ? '視窗' : '分頁'}，切到別的 App 時電腦看不到。要分享全部，請停止後重新投放，選「整個螢幕」。`;
+  }
+  return '現在可以切換到其他 App。請留意電腦畫面有沒有跟著動。';
+}
 function setCastStatus(status, text) {
   $('cast-status').textContent = status;
   $('cast-text').textContent = text;
@@ -401,7 +412,7 @@ function trialOver() {
   accepted = false;
   writeSession('sender', null);
   $('code-input').value = '';
-  $('over-text').textContent = `每台電腦、每台 iPad 都只能試用一次，共 ${duration(limit || 60)}。請先在電腦上登入，再重新掃描 QR Code。`;
+  $('over-text').textContent = `每台電腦、每台投放的裝置都只能試用一次，共 ${duration(limit || 60)}。請先在電腦上登入，再重新連線。`;
   show('over');
 }
 
@@ -439,6 +450,13 @@ function readLink() {
   return { code: match[1], key: match[2], token: deviceToken() };
 }
 
+// 依裝置換成合適的說明，HTML 裡寫的是 iPad 的版本
+if (isChromebook()) {
+  $('code-intro').textContent = 'Chromebook 不用登入，輸入代碼就能連線。';
+  $('code-note').textContent = '代碼在電腦的投放網頁上。輸入後，到電腦上按「允許」。';
+  $('ready-note').textContent = '接著會詢問要分享什麼，請選「整個螢幕」，點一下畫面的縮圖，再按「分享」。通知也會出現在電腦上，建議先開啟勿擾模式。';
+}
+
 function start() {
   if (!window.isSecureContext) {
     return showUnsupported('請改用 https 開啟', '瀏覽器只允許在安全連線（https）的網頁擷取螢幕。');
@@ -446,7 +464,7 @@ function start() {
   if (!navigator.mediaDevices?.getDisplayMedia) {
     return isTouchApple()
       ? showUnsupported('這台 iPad 要先更新系統', '網頁投放需要 iPadOS 27 以上，並用 Safari 開啟。請到「設定」→「一般」→「軟體更新」查看。')
-      : showUnsupported('這個瀏覽器不能投放畫面', '請用 iPadOS 27 以上的 Safari，或電腦上的 Chrome、Edge 開啟這個網頁。');
+      : showUnsupported('這個瀏覽器不能投放畫面', '請用 iPadOS 27 以上的 Safari，或 Chromebook、電腦上的 Chrome 開啟這個網頁。');
   }
   const browser = otherAppleBrowser();
   if (browser && !readSession('any-browser')) return askForSafari(browser);

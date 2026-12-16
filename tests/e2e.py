@@ -171,7 +171,7 @@ class Bench:
     def host(self, email=ADMIN):
         page = self.signed_in(email)
         page.goto(BASE + "/")
-        expect(page.locator("#status-text")).to_have_text("等待 iPad 連線")
+        expect(page.locator("#status-text")).to_have_text("等待裝置連線")
         return page
 
     def ipad(self, url="/send", color="rgb(200,30,30)", scale=1):
@@ -258,7 +258,7 @@ def 配對標記_iPad離開就消失(b):
     ipad = b.ipad(link_of(host))
     view(ipad, "ready")
     expect(host.locator("#paired")).to_be_visible()
-    expect(host.locator("#status-text")).to_contain_text("iPad 已配對")
+    expect(host.locator("#status-text")).to_contain_text("裝置已配對")
     assert host.get_attribute("#lobby", "data-step") == "2"
     shot(host, "11-電腦已配對")
     # 電腦重新整理後，仍然知道 iPad 還連著
@@ -266,7 +266,7 @@ def 配對標記_iPad離開就消失(b):
     expect(host.locator("#paired")).to_be_visible()
     ipad.click('[data-view="ready"] [data-leave]')
     expect(host.locator("#paired")).to_be_hidden()
-    expect(host.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(host.locator("#status-text")).to_have_text("等待裝置連線")
 
 
 def 輸入代碼_允許(b):
@@ -288,6 +288,51 @@ def 輸入代碼_允許(b):
     view(ipad, "ready")
     ipad.click("#start")
     wait_color(host, [200, 30, 30])
+
+
+CHROMEBOOK = "Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
+
+
+def Chromebook_輸入代碼投放(b):
+    host = b.host()
+    expect(host.locator("#site-send")).to_contain_text("/send")
+    book = b.page("Chromebook", viewport={"width": 1366, "height": 768}, user_agent=CHROMEBOOK)
+    book.add_init_script(f"({FAKE_SCREEN})('rgb(200,30,30)')")
+    # 記下網頁要求擷取什麼，並假裝使用者選了 window.surface
+    book.add_init_script("""
+      const capture = navigator.mediaDevices.getDisplayMedia;
+      navigator.mediaDevices.getDisplayMedia = async (options) => {
+        window.asked = options;
+        const s = await capture();
+        const [t] = s.getVideoTracks();
+        const settings = t.getSettings.bind(t);
+        t.getSettings = () => ({ ...settings(), displaySurface: window.surface ?? 'monitor' });
+        return s;
+      };
+    """)
+    book.goto(BASE + "/send")
+    view(book, "code")
+    expect(book.locator("#code-intro")).to_contain_text("Chromebook 不用登入")
+    shot(book, "50-Chromebook輸入代碼")
+    book.fill("#code-input", code_of(host))
+    book.click("#code-form button")
+    host.click("#ask-yes")
+    view(book, "ready")
+    expect(book.locator("#ready-note")).to_contain_text("整個螢幕")
+    shot(book, "51-Chromebook已配對")
+    book.click("#start")
+    expect(book.locator("#cast-status")).to_have_text("正在投放", timeout=15000)
+    expect(book.locator("#cast-text")).to_contain_text("可以切換到其他 App")
+    assert book.evaluate("asked.video.displaySurface") == "monitor", "應該先停在整個螢幕"
+    wait_color(host, [200, 30, 30])
+    book.click("#stop")
+    view(book, "ready")
+    # 只分享分頁時要提醒
+    book.evaluate("window.surface = 'browser'")
+    book.click("#start")
+    expect(book.locator("#cast-text")).to_contain_text("只分享一個分頁", timeout=15000)
+    wait_color(host, [200, 30, 30])
+    shot(book, "52-Chromebook只分享分頁")
 
 
 def 輸入代碼_拒絕與錯誤代碼(b):
@@ -319,7 +364,7 @@ def 更換代碼_舊連結失效(b):
     host = b.host()
     old_link, old_code = link_of(host), code_of(host)
     host.click("#new-code")
-    expect(host.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(host.locator("#status-text")).to_have_text("等待裝置連線")
     assert code_of(host) != old_code
     ipad = b.ipad(old_link)
     expect(ipad.locator("#code-error")).to_contain_text("找不到這個代碼")
@@ -364,7 +409,7 @@ def 系統停止與暫停分享(b):
     ipad = start_by_qr(b, host)
     wait_color(host, [200, 30, 30])
     ipad.evaluate("fakeScreen.track.dispatchEvent(new Event('mute'))")
-    expect(host.locator("#overlay-title")).to_have_text("iPad 畫面暫停")
+    expect(host.locator("#overlay-title")).to_have_text("畫面暫停")
     ipad.evaluate("fakeScreen.track.dispatchEvent(new Event('unmute'))")
     expect(host.locator("#overlay")).to_be_hidden()
     ipad.evaluate("fakeScreen.track.dispatchEvent(new Event('ended'))")
@@ -719,7 +764,7 @@ def 密碼登入_管理員可以修改(b):
     expect(wrong.locator("#login-message")).to_contain_text("密碼不正確")
     shot(wrong, "17-密碼錯誤")
     teacher = by_password(b, " test-first-password ")  # 複製時多帶到空白也可以
-    expect(teacher.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(teacher.locator("#status-text")).to_have_text("等待裝置連線")
     expect(teacher.locator("#account-email")).to_have_text("密碼登入")
     expect(teacher.locator("#account-admin")).to_be_hidden()
     expect(teacher.locator("#guest")).to_be_hidden()
@@ -746,7 +791,7 @@ def 密碼登入_管理員可以修改(b):
     assert tries.count(401) == 19 and tries.count(429) == 11, tries  # 前面已經錯過 1 次
     assert call(wrong, "POST", "/api/login-password", {"password": "test-second-password"})["status"] == 429
     set_password(b.signed_in(), "test-third-password")
-    expect(by_password(b, "test-third-password").locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(by_password(b, "test-third-password").locator("#status-text")).to_have_text("等待裝置連線")
 
 
 def 登出失敗_會說清楚(b):
@@ -781,7 +826,7 @@ def guest_host(b, script=None):
     page.goto(BASE + "/")
     page.wait_for_url("**/login")
     page.click("#try")
-    expect(page.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(page.locator("#status-text")).to_have_text("等待裝置連線")
     expect(page.locator("#guest")).to_be_visible()
     expect(page.locator("#account")).to_be_hidden()
     return page
@@ -909,7 +954,7 @@ def 遊客_換代碼不會重新計時(b):
     expect(host.locator("#lobby")).to_be_visible()
     host.wait_for_timeout(7000)
     host.click("#new-code")
-    expect(host.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(host.locator("#status-text")).to_have_text("等待裝置連線")
     ipad.goto(BASE + "/guide")  # 換頁再回來，確定是重新載入
     ipad.goto(BASE + link_of(host))
     view(ipad, "ready")
@@ -926,7 +971,7 @@ def 遊客和登入的人_房間分開(b):
     # 同一個分頁登入後，代碼要換掉，而且沒有時間限制
     assert call(host, "POST", "/api/login", {"idToken": b.google.token(ADMIN)})["status"] == 200
     host.goto(BASE + "/")
-    expect(host.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(host.locator("#status-text")).to_have_text("等待裝置連線")
     expect(host.locator("#guest")).to_be_hidden()
     assert code_of(host) != code, "身分變了，代碼應該更換"
     ipad = start_by_qr(b, host)
@@ -978,7 +1023,7 @@ def 教學_翻頁與展開(b):
     page.wait_for_timeout(900)
     if SHOTS:
         page.screenshot(path=str(SHOTS / "18-教學全部展開.png"), full_page=True)
-    page.click("text=電腦顯示「連不上 iPad」")
+    page.click("text=電腦顯示「連不上投放的裝置」")
     expect(page.locator("text=手機熱點")).to_be_visible()
     for link in page.locator("a").evaluate_all("(links) => links.filter((a) => a.origin === location.origin).map((a) => a.pathname)"):
         assert page.evaluate("(url) => fetch(url).then((r) => r.status)", link) == 200, link
@@ -1016,7 +1061,7 @@ def iPad上的其他瀏覽器_改用Safari(b):
             view(pad, "ready")
             pad.click('[data-view="ready"] [data-leave]')
             host.click("#new-code")
-            expect(host.locator("#status-text")).to_have_text("等待 iPad 連線")
+            expect(host.locator("#status-text")).to_have_text("等待裝置連線")
             link = link_of(host)
             continue
         view(pad, "browser")
@@ -1056,7 +1101,7 @@ def 惡意連線_不影響房間(b):
     hello = json.dumps({"t": "join", "token": token, "key": ident["key"]})
     ipad.goto(BASE + "/guide")
     assert bad.evaluate(FLOOD, {"code": ident["code"], "texts": [hello] + ['{"t":"signal","data":null}'] * 4, "count": 100}) == 1008
-    expect(host.locator("#status-text")).to_have_text("等待 iPad 連線")
+    expect(host.locator("#status-text")).to_have_text("等待裝置連線")
 
 
 def 亂打的網址_只給網頁檔案(b):
@@ -1083,7 +1128,7 @@ TESTS = [
     iPad上的其他瀏覽器_改用Safari, 惡意連線_不影響房間,
     亂打的網址_只給網頁檔案, 沒登入_不能接收, 假造或過期的憑證_都拒絕, 名單_加入後可用_移除後失效, 指定網域_帳號直接登入, 密碼登入_管理員可以修改,
     登出_房間關閉, 登出失敗_會說清楚,
-    掃碼投放_結束, 配對標記_iPad離開就消失, 輸入代碼_允許, 輸入代碼_拒絕與錯誤代碼, 等待中取消_詢問視窗會關閉, 更換代碼_舊連結失效,
+    掃碼投放_結束, 配對標記_iPad離開就消失, 輸入代碼_允許, Chromebook_輸入代碼投放, 輸入代碼_拒絕與錯誤代碼, 等待中取消_詢問視窗會關閉, 更換代碼_舊連結失效,
     電腦重新整理_自動恢復, 配對伺服器斷線_畫面不中斷, 系統停止與暫停分享, 轉向_自動轉正, 轉向_手動旋轉, 第二台iPad_要電腦同意才切換,
     多台電腦同時使用_互不干擾,
     拒絕分享與不支援的裝置,

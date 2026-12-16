@@ -1,12 +1,12 @@
-# 投吧!畫面~｜iPad 無線投放到電腦
+# 投吧!畫面~｜iPad、Chromebook 無線投放到電腦
 
 ![投吧!畫面~ 的標誌](public/og.png)
 
-iPad 畫面，一掃就上大螢幕。電腦開網頁會顯示 QR Code，iPad 掃描後按「開始投放」，畫面就出現在電腦上。
+iPad 畫面，一掃就上大螢幕。電腦開網頁會顯示 QR Code，iPad 掃描後按「開始投放」，畫面就出現在電腦上。Chromebook 輸入代碼也能投放。
 
 - 兩邊都不用安裝程式，也不用接線
 - 不必在同一個網路
-- 只有電腦要登入，iPad 不用
+- 只有接收的電腦要登入，iPad 和 Chromebook 不用
 - 畫面用 WebRTC 在兩台裝置之間加密傳送，伺服器看不到，也不會儲存
 - 可以架在 Cloudflare 的免費方案上
 - 原始碼公開，**只限非商業使用**，學校可以自由使用和修改
@@ -18,6 +18,7 @@ iPad 畫面，一掃就上大螢幕。電腦開網頁會顯示 QR Code，iPad �
 ## 使用前先看一下
 
 - iPad 需要 **iPadOS 27 以上**，並用 **Safari** 開啟。更早的版本沒有開放網頁擷取螢幕。
+- Chromebook 用 Chrome 投放。學校管理的 Chromebook，要管理員允許螢幕擷取。
 - 只有畫面，沒有聲音。
 - 有版權保護的影片（Netflix 等）可能會是黑畫面。
 - iPad 停在投放網頁時轉向，電腦上的畫面會自動轉正。在其他 App 裡轉向時可能不會，請在電腦上按「旋轉畫面」。
@@ -86,6 +87,8 @@ npx wrangler@4 deploy
 3. iPad 按「開始投放」，允許分享螢幕，再切到要用的 App。
 4. 結束時，在任一邊按「停止投放」或「結束投放」。公用電腦用完請按「登出」，瀏覽器的 Google 帳號也要登出。
 
+從 Chromebook 投放：用 Chrome 開啟 `您的網址/send`，輸入 6 位數代碼，電腦按「允許」後，按「開始投放」並選「整個螢幕」。
+
 沒有登入的人可以用遊客身分試用一次，共 1 分鐘。網站的 `/guide` 有圖文教學。
 
 ## 中繼伺服器（選用）
@@ -121,7 +124,7 @@ npx wrangler@4 secret put TURN_KEY_API_TOKEN
 | 檔案 | 做什麼 |
 |---|---|
 | `public/host.js` | 電腦端：開房間、顯示 QR Code、接收並顯示畫面 |
-| `public/send.js` | iPad 端：擷取螢幕、送出畫面 |
+| `public/send.js` | 投放端（iPad、Chromebook）：擷取螢幕、送出畫面 |
 | `public/common.js` | 兩邊共用：代碼、與配對伺服器的連線和自動重連 |
 | `public/fx.js` | 畫面特效。只是裝飾，不影響投放 |
 | `public/qr.js` | QR Code 編碼器（第三方程式） |

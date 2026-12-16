@@ -33,7 +33,7 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
   <section data-view="code" class="glow" hidden>
     <h1 class="title"><span>投吧!</span><span class="shine">畫面~</span></h1>
     <p class="tagline">隔空投影｜iPad 畫面，一掃就上大螢幕</p>
-    <p>iPad 不用登入，輸入代碼就能連線。</p>
+    <p id="code-intro">iPad 不用登入，輸入代碼就能連線。</p>
     <form id="code-form" novalidate>
       <label for="code-input">電腦畫面上的 6 位數代碼</label>
       <div id="cells" class="cells">
@@ -43,7 +43,7 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
       <p id="code-error" class="error" role="alert"></p>
       <button type="submit" class="btn primary big">連線</button>
     </form>
-    <p class="note">也可以用 iPad 的相機掃描電腦上的 QR Code，不用輸入代碼。</p>
+    <p id="code-note" class="note">也可以用 iPad 的相機掃描電腦上的 QR Code，不用輸入代碼。</p>
   </section>
 
   <section data-view="busy" class="glow" hidden>
@@ -61,7 +61,7 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
     <p id="ready-message" class="message" role="status"></p>
     <button type="button" class="btn primary big pulse" id="start">開始投放</button>
     <p id="ready-limit" class="note" hidden></p>
-    <p class="note">系統會詢問是否分享螢幕，請選擇允許。通知和訊息也會出現在電腦上，建議先開啟勿擾模式。</p>
+    <p id="ready-note" class="note">系統會詢問是否分享螢幕，請選擇允許。通知和訊息也會出現在電腦上，建議先開啟勿擾模式。</p>
     <button type="button" class="btn quiet" data-leave>改用其他代碼</button>
   </section>
 

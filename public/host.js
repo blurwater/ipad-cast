@@ -72,6 +72,7 @@ function changeCode() {
 
 function drawCode() {
   $('site').textContent = location.host;
+  $('site-send').textContent = `${location.host}/send`;
   // 每個數字一張牌，換代碼時會依序翻出來
   $('code').replaceChildren(...[...formatCode(identity.code)].map((char, i) => {
     const tile = document.createElement('span');
@@ -98,7 +99,7 @@ function showPaired(celebrate = false) {
   $('paired').hidden = !on;
   $('lobby').dataset.step = on ? '2' : '1';
   if (cast) return;
-  setStatus(on ? 'iPad 已配對，等待按下「開始投放」' : '等待 iPad 連線', true);
+  setStatus(on ? '裝置已配對，等待按下「開始投放」' : '等待裝置連線', true);
   if (on && celebrate) {
     const r = $('qr-card').getBoundingClientRect();
     confetti(r.left + r.width / 2, r.top + r.height / 2);
@@ -195,7 +196,7 @@ function askToJoin(id, check) {
   ask({
     id,
     title: `${check} 號裝置想連線`,
-    text: `請看您的 iPad，上面的號碼也是 ${check} 才按「允許」。不一樣就是別人的裝置。`,
+    text: `請看您要投放的裝置，上面的號碼也是 ${check} 才按「允許」。不一樣就是別人的裝置。`,
     yes: '允許',
     no: '拒絕',
     onYes: () => room.send({ t: 'allow', id }),
@@ -337,10 +338,10 @@ function onControl(me, data) {
     me.lastBeat = Date.now();
     if (me.beatLate) {
       me.beatLate = false;
-      note('iPad 上的投放網頁恢復執行');
+      note('投放網頁恢復執行');
     }
   }
-  if (data.kind === 'log') note(`iPad：${data.text}`, data.at);
+  if (data.kind === 'log') note(`投放端：${data.text}`, data.at);
   if (data.kind === 'muted') {
     me.muted = data.value;
     render();
@@ -379,7 +380,7 @@ function endCast(notify = false, reason) {
     $('lobby').hidden = false;
   });
   scene.pause(false);
-  setStatus(paired.size ? '投放已結束。iPad 還連著，可以再投放一次' : '投放已結束，等待 iPad 連線', true);
+  setStatus(paired.size ? '投放已結束。裝置還連著，可以再投放一次' : '投放已結束，等待裝置連線', true);
   if (loginExpired) goLogin();
 }
 
@@ -429,17 +430,17 @@ function render() {
   if (!connected) {
     title = '正在連線';
     if (Date.now() - startedAt > CONNECT_TIMEOUT_MS) {
-      title = '連不上 iPad';
+      title = '連不上投放的裝置';
       text = relay
-        ? '已經試過直接連線和中繼。請確認兩邊都能上網，再從 iPad 重新投放。'
-        : '其中一邊的網路可能擋住了直接連線，需要設定中繼伺服器（見 README）。也可以先讓 iPad 換個網路再試。';
+        ? '已經試過直接連線和中繼。請確認兩邊都能上網，再重新投放。'
+        : '其中一邊的網路可能擋住了直接連線，需要設定中繼伺服器（見 README）。也可以先讓投放的裝置換個網路再試。';
     }
   } else if (lostAt) {
     title = '連線中斷';
-    text = '正在等待 iPad 重新連線。請回到 iPad 上的投放網頁。';
+    text = '正在等待重新連線。請回到 iPad 或 Chromebook 上的投放網頁。';
   } else if (muted) {
-    title = 'iPad 畫面暫停';
-    text = '系統暫停了螢幕分享。請回到 iPad 上的投放網頁。';
+    title = '畫面暫停';
+    text = '系統暫停了螢幕分享。請回到 iPad 或 Chromebook 上的投放網頁。';
   }
   $('overlay').hidden = !title;
   $('overlay-title').textContent = title;
@@ -452,7 +453,7 @@ setInterval(async () => {
   if (me.lostAt && Date.now() - me.lostAt > LOST_LIMIT_MS) return endCast(true);
   if (me.lastBeat && !me.beatLate && Date.now() - me.lastBeat > BEAT_LATE_MS) {
     me.beatLate = true;
-    note('iPad 上的投放網頁停止執行（可能切到背景）');
+    note('投放網頁停止執行（可能切到背景）');
   }
   render();
   const stats = [...(await me.pc.getStats()).values()];
