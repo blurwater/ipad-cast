@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // 管理頁：維護可以使用的 Email 名單和共用密碼（只有管理員能開）
 import { $ } from './common.js';
 import { backdrop, pointerGlow } from './fx.js';

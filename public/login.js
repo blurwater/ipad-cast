@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // 登入頁：用 Google 帳號或管理員給的密碼登入，換成本站的登入狀態
 import { $ } from './common.js';
 import { FIREBASE } from './firebase-config.js';

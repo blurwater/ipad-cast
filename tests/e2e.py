@@ -980,7 +980,7 @@ def 教學_翻頁與展開(b):
         page.screenshot(path=str(SHOTS / "18-教學全部展開.png"), full_page=True)
     page.click("text=電腦顯示「連不上 iPad」")
     expect(page.locator("text=手機熱點")).to_be_visible()
-    for link in page.locator("a").evaluate_all("(links) => links.map((a) => a.pathname)"):
+    for link in page.locator("a").evaluate_all("(links) => links.filter((a) => a.origin === location.origin).map((a) => a.pathname)"):
         assert page.evaluate("(url) => fetch(url).then((r) => r.status)", link) == 200, link
 
     ipad = b.ipad("/guide")

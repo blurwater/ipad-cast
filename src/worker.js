@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // iPad 無線投放：配對伺服器
 // 只負責讓電腦（host）和 iPad（sender）找到彼此、交換連線資訊。
 // 畫面走 WebRTC 在兩台裝置之間加密傳送，不經過、也不儲存在這支程式。

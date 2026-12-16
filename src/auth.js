@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // 登入：驗證 Google（Firebase）登入憑證或共用密碼、管理登入狀態與使用名單
 import { DurableObject } from 'cloudflare:workers';
 

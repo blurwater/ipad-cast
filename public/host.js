@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // 電腦端：顯示代碼與 QR Code，接收 iPad 的畫面
 import {
   $, candidateQueue, connectRoom, duration, formatCode, isTouchApple, keepAwake,

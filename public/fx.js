@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // 畫面特效：流動的背景、跟著游標的光點、按鈕水波、彩帶、圓形展開的換場。
 // 全部只是裝飾：這個檔案載入失敗或被關掉，投放功能照常運作。
 

@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // 使用教學：卡片可以拖曳翻頁，也可以全部展開。這支程式沒載入時，五個步驟會直接全部列出來
 import { $, isTouchApple } from './common.js';
 import { backdrop, calm, confetti, pointerGlow, swap } from './fx.js';

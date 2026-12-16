@@ -1,3 +1,7 @@
+/*
+Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/ipad-cast)
+授權：PolyForm Noncommercial 1.0.0，限非商業使用 https://polyformproject.org/licenses/noncommercial/1.0.0
+*/
 // iPad 端：擷取螢幕，送到電腦
 import {
   $, candidateQueue, connectRoom, deviceToken, duration, formatCode, isTouchApple, keepAwake,
