@@ -1,0 +1,25 @@
+# no-transform：不讓 Cloudflare 自動塞入流量統計程式
+/*
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
+  Permissions-Policy: display-capture=(self), screen-wake-lock=(self), fullscreen=(self), camera=(), microphone=(), geolocation=()
+  X-Content-Type-Options: nosniff
+  Strict-Transport-Security: max-age=15552000
+
+# 下面的標頭每頁分開寫：同一個標頭如果同時符合兩條規則，兩份會一起生效，登入頁就會被擋
+/
+  Content-Security-Policy: default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+/send
+  Content-Security-Policy: default-src 'self'; connect-src 'self' wss:; img-src 'self' data:; media-src 'self' blob: mediastream:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+/admin
+  Content-Security-Policy: default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+/guide
+  Content-Security-Policy: default-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
+  Referrer-Policy: no-referrer
+
+# 只有登入頁可以載入 Google 登入需要的程式；也要送出來源網址，Google 的金鑰靠它確認是自己的網站
+/login
+  Referrer-Policy: strict-origin-when-cross-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://www.gstatic.com https://apis.google.com; connect-src 'self' https://www.gstatic.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://apis.google.com; frame-src https://*.firebaseapp.com; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'

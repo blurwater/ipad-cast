@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1e3a5f">
+<!-- 貼到 FB、LINE 時顯示的預覽。圖片一定要用完整網址，而且不能是 SVG -->
+<meta name="description" content="iPad 畫面，一掃就上大螢幕。不用裝 App、不用接線，也不用同一個網路。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="投吧!畫面~">
+<meta property="og:title" content="投吧!畫面~｜隔空投影">
+<meta property="og:description" content="iPad 畫面，一掃就上大螢幕。不用裝 App、不用接線，也不用同一個網路。">
+<meta property="og:url" content="https://cast.example.com/">
+<meta property="og:image" content="https://cast.example.com/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="投吧!畫面~ 的標誌">
+<meta name="twitter:card" content="summary_large_image">
+<title>投吧!畫面~｜隔空投影</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/host.js"></script>
+</head>
+<body class="host">
+
+<main id="lobby" class="lobby" data-step="1" hidden>
+  <section class="lobby-text">
+    <h1 class="title"><span>投吧!</span><span class="shine">畫面~</span></h1>
+    <p class="tagline">隔空投影｜iPad 畫面，一掃就上大螢幕</p>
+    <ol class="steps">
+      <li class="glow">用 iPad 的相機掃描 QR Code，以 Safari 開啟</li>
+      <li class="glow">按「開始投放」，依畫面指示允許分享螢幕</li>
+    </ol>
+    <div class="code-block">
+      <p>沒辦法掃描？在 iPad 的 Safari 開啟 <strong id="site"></strong>，輸入代碼</p>
+      <p id="code" class="code" aria-live="polite"></p>
+    </div>
+    <p id="status" class="status" role="status"><span class="dot"></span><span id="status-text">準備中</span></p>
+    <div class="actions">
+      <button type="button" class="btn" data-fullscreen>全螢幕</button>
+      <button type="button" class="btn quiet" id="new-code">更換代碼</button>
+      <a class="btn quiet" href="/guide" target="_blank" rel="noopener">使用教學</a>
+    </div>
+    <p class="note">iPad 不用登入，需要 iPadOS 27 以上。只投放畫面，不含聲音。</p>
+    <p id="guest" class="account" hidden><span class="tag">遊客試用</span><span>只有一次，共 1 分鐘</span><a href="/login">登入後不限時間</a></p>
+    <p id="account" class="account"><span id="account-email"></span><a id="account-admin" href="/admin" hidden>名單與密碼</a><button type="button" class="link" id="logout">登出</button></p>
+  </section>
+  <section class="lobby-qr">
+    <div id="qr-card" class="qr-card">
+      <span class="ring" aria-hidden="true"><i></i></span>
+      <div class="qr-face">
+        <svg id="qr" role="img" aria-label="投放用的 QR Code" shape-rendering="crispEdges"><path></path></svg>
+        <span class="scan" aria-hidden="true"></span>
+      </div>
+      <p id="paired" class="paired-badge" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>iPad 已配對</p>
+    </div>
+    <p class="qr-hint">用 iPad 的相機對準 QR Code</p>
+  </section>
+  <p class="credit">原作者：瓦特老師・限非商業使用</p>
+</main>
+
+<section id="stage" class="stage" hidden>
+  <video id="video" autoplay muted playsinline></video>
+  <div id="overlay" class="overlay" role="status" hidden>
+    <p id="overlay-title"></p>
+    <p id="overlay-text"></p>
+  </div>
+  <div id="timer" class="timer" role="timer" aria-label="遊客試用剩餘秒數" hidden>
+    <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle id="timer-ring" cx="22" cy="22" r="19" pathLength="1"/></svg>
+    <b id="timer-left"></b><span>遊客試用</span>
+  </div>
+  <div id="bar" class="bar">
+    <button type="button" class="btn dark" id="rotate">旋轉畫面</button>
+    <button type="button" class="btn dark" data-fullscreen>全螢幕</button>
+    <button type="button" class="btn dark" id="info-toggle" aria-expanded="false" aria-controls="info">連線資訊</button>
+    <button type="button" class="btn danger" id="stop">結束投放</button>
+  </div>
+  <aside id="info" class="info" hidden>
+    <dl id="stats"></dl>
+    <h2>紀錄</h2>
+    <ol id="log"></ol>
+    <button type="button" class="btn dark" id="copy-log">複製紀錄</button>
+  </aside>
+</section>
+
+<dialog id="ask">
+  <h2 id="ask-title"></h2>
+  <p id="ask-text"></p>
+  <div class="actions">
+    <button type="button" class="btn primary" id="ask-yes"></button>
+    <button type="button" class="btn quiet" id="ask-no"></button>
+  </div>
+</dialog>
+
+</body>
+</html>

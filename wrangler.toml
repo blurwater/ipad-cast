@@ -1,0 +1,64 @@
+# iPad 無線投放（電腦開網頁收畫面，iPad 開網頁投放，不限同一個網路）
+# 架設步驟見 README.md。標了「要改」的地方請換成您自己的
+# 秘密變數（選用，不要寫在這裡）：TURN_KEY_ID、TURN_KEY_API_TOKEN（Cloudflare Realtime TURN 中繼，防火牆擋直連時才需要）
+name = "ipad-cast"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+# 部署後的網址是 https://ipad-cast.您的帳號.workers.dev
+workers_dev = true
+
+# 要用自己的網域時，把 workers_dev 改成 false，並打開下面三行（網域要先加到您的 Cloudflare）
+# routes = [
+#   { pattern = "cast.example.com", custom_domain = true }
+# ]
+
+[assets]
+directory = "./public"
+# 只有 /api/ 會執行程式（每天 10 萬次的額度），其他網址都只讀檔案，讀檔案免費、不限次數。
+# 找不到的網址也直接給 404.html，免得有人用亂打的網址把額度用完
+run_worker_first = ["/api/*"]
+not_found_handling = "404-page"
+
+# 每個 6 位代碼是一個獨立的「房間」，只負責幫兩邊配對，畫面不經過這裡
+[[durable_objects.bindings]]
+name = "ROOM"
+class_name = "Room"
+
+# 使用名單與登入狀態
+[[durable_objects.bindings]]
+name = "MEMBERS"
+class_name = "Members"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Members"]
+
+[vars]
+# 要改：管理員的 Google 帳號。不用加入名單，永遠可以登入
+ADMIN_EMAIL = "admin@example.com"
+# 要改：您的 Firebase 專案 ID，和 public/firebase-config.js 的 projectId 一樣
+FIREBASE_PROJECT_ID = "your-project-id"
+# 選用：整個網域的 Google 帳號都可以直接登入，例如 "teachers.example.edu.tw"。不需要就留空白。
+# 只能填學校或公司自己的網域。填 gmail.com 的話，所有人都能登入
+TEACHER_DOMAIN = ""
+GOOGLE_JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com"
+
+# 同一個對外 IP 對同一個代碼、同一種操作，每分鐘最多 120 次（全校共用一個 IP，所以不能設太低）
+[[ratelimits]]
+name = "JOIN_LIMIT"
+namespace_id = "6401"
+simple = { limit = 120, period = 60 }
+
+# 同一個對外 IP 的總量
+[[ratelimits]]
+name = "TOTAL_LIMIT"
+namespace_id = "6402"
+simple = { limit = 600, period = 60 }
+
+[observability]
+enabled = true

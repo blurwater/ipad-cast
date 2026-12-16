@@ -1,0 +1,8 @@
+# wrangler 的本機測試資料，裡面有 Cloudflare 帳號資訊，不要上傳
+.wrangler/
+# 本機用的秘密變數
+.dev.vars*
+.env*
+node_modules/
+__pycache__/
+*.log

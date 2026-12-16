@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1e3a5f">
+<!-- 貼到 FB、LINE 時顯示的預覽。圖片一定要用完整網址，而且不能是 SVG -->
+<meta name="description" content="iPad 畫面，一掃就上大螢幕。不用裝 App、不用接線，也不用同一個網路。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="投吧!畫面~">
+<meta property="og:title" content="投吧!畫面~｜隔空投影">
+<meta property="og:description" content="iPad 畫面，一掃就上大螢幕。不用裝 App、不用接線，也不用同一個網路。">
+<meta property="og:url" content="https://cast.example.com/">
+<meta property="og:image" content="https://cast.example.com/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="投吧!畫面~ 的標誌">
+<meta name="twitter:card" content="summary_large_image">
+<title>使用教學 - 投吧!畫面~</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/guide.css">
+<script type="module" src="/guide.js"></script>
+</head>
+<body class="guide">
+
+<!-- 圖解共用的零件 -->
+<svg class="parts" aria-hidden="true" width="0" height="0">
+  <defs>
+    <linearGradient id="g-brand" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1d4ed8"/><stop offset="1" stop-color="#6d28d9"/></linearGradient>
+    <clipPath id="g-pad-screen"><rect x="8" y="8" width="114" height="154" rx="8"/></clipPath>
+    <symbol id="g-pc" viewBox="0 0 240 168">
+      <rect x="14" y="2" width="212" height="142" rx="12" fill="#1e293b"/>
+      <rect x="22" y="10" width="196" height="126" rx="6" fill="#f8faff"/>
+      <path d="M0 146h240l-9 15a9 9 0 0 1-8 5H17a9 9 0 0 1-8-5z" fill="#94a3b8"/>
+      <rect x="98" y="146" width="44" height="6" rx="3" fill="#64748b"/>
+    </symbol>
+    <symbol id="g-pad" viewBox="0 0 130 170">
+      <rect width="130" height="170" rx="15" fill="#1e293b"/>
+      <rect x="8" y="8" width="114" height="154" rx="8" fill="#f8faff"/>
+    </symbol>
+    <symbol id="g-qr" viewBox="0 0 21 21">
+      <path fill="#0f172a" fill-rule="evenodd" d="M0 0h7v7H0zM1 1v5h5V1zM2 2h3v3H2zM14 0h7v7h-7zM15 1v5h5V1zM16 2h3v3h-3zM0 14h7v7H0zM1 15v5h5v-5zM2 16h3v3H2zM9 0h2v1H9zM10 2h2v2h-2zM8 4h1v3H8zM11 5h2v2h-2zM0 9h2v1H0zM3 8h3v2H3zM8 8h3v2H8zM12 9h2v2h-2zM16 8h2v2h-2zM19 9h2v3h-2zM1 11h3v2H1zM6 11h2v2H6zM9 12h2v2H9zM14 12h3v2h-3zM9 16h3v1H9zM8 18h2v3H8zM12 18h2v2h-2zM14 15h2v2h-2zM17 16h2v2h-2zM19 19h2v2h-2zM15 19h2v2h-2z"/>
+    </symbol>
+  </defs>
+</svg>
+
+<main>
+  <nav class="guide-nav"><a class="btn" id="home" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>回首頁</a></nav>
+  <header class="guide-head">
+    <div>
+      <h1 class="shine">使用教學</h1>
+      <p>五個步驟，把 iPad 畫面投放到電腦。兩邊都不用安裝程式，也不必在同一個網路。只有電腦要登入，iPad 不用登入。</p>
+    </div>
+    <fieldset id="mode" class="segmented" hidden>
+      <legend>顯示方式</legend>
+      <label><input type="radio" name="mode" value="stack" checked><span>一步一步</span></label>
+      <label><input type="radio" name="mode" value="all"><span>全部展開</span></label>
+      <i aria-hidden="true"></i>
+    </fieldset>
+  </header>
+
+  <ol id="dots" class="dots" hidden></ol>
+
+  <ol id="deck" class="deck">
+    <li class="step">
+      <svg class="scene" viewBox="0 0 480 300" role="img" aria-label="電腦瀏覽器開啟投放網頁，畫面上有登入和遊客試用兩個按鈕">
+        <g transform="translate(54 18) scale(1.55)">
+          <use href="#g-pc" width="240" height="168"/>
+          <rect x="30" y="16" width="180" height="16" rx="8" fill="#e2e8f0"/>
+          <circle cx="40" cy="24" r="3" fill="#047857"/>
+          <text class="s1-url" x="48" y="27.5" font-size="9.500" font-weight="700" fill="#1e3a5f">cast.example.com</text>
+          <text x="120" y="55" font-size="12" font-weight="800" text-anchor="middle" fill="#1e3a5f">投吧!畫面~</text>
+          <rect x="58" y="66" width="124" height="25" rx="8" fill="url(#g-brand)"/>
+          <text x="120" y="82" font-size="9.500" font-weight="700" text-anchor="middle" fill="#fff">使用 Google 帳號登入</text>
+          <rect x="58" y="99" width="124" height="25" rx="8" fill="#fff" stroke="#cbd5e1"/>
+          <text x="120" y="115" font-size="9.500" font-weight="700" text-anchor="middle" fill="#0f172a">先以遊客試用</text>
+          <circle class="s1-tap" cx="174" cy="84" r="12" fill="#fff"/>
+          <path class="s1-mouse" d="M174 82l14 12-6.500 1 3.500 7-3 1.500-3.500-7-4.500 4.500z" fill="#0f172a" stroke="#fff" stroke-width="1.200"/>
+        </g>
+      </svg>
+      <div class="step-text">
+        <h2><b aria-hidden="true">1</b>電腦開啟投放網頁</h2>
+        <p>用 Chrome 或 Edge 開啟 <strong class="site">cast.example.com</strong>，再選一種方式進入：</p>
+        <ul>
+          <li><strong>登入</strong>：用管理員允許的 Google 帳號，或管理員給的密碼，不限時間。</li>
+          <li><strong>遊客試用</strong>：不用登入，只有一次，共 1 分鐘。</li>
+        </ul>
+        <p class="note">教室有觸控大螢幕時，請先投放到電腦，再把電腦畫面接到大螢幕，會比較方便。盡量不要直接用大螢幕內建的瀏覽器。</p>
+      </div>
+    </li>
+
+    <li class="step">
+      <svg class="scene" viewBox="0 0 480 300" role="img" aria-label="iPad 的相機對準電腦畫面上的 QR Code，接著出現已配對">
+        <g transform="translate(20 46) scale(1.15)">
+          <use href="#g-pc" width="240" height="168"/>
+          <use href="#g-qr" x="122" y="26" width="84" height="84"/>
+          <rect x="34" y="34" width="70" height="8" rx="4" fill="#1e3a5f"/>
+          <rect x="34" y="48" width="52" height="8" rx="4" fill="#6366f1"/>
+          <g fill="#fff" stroke="#94a3b8" stroke-width=".8"><rect x="33" y="72" width="11" height="15" rx="2.500"/><rect x="46" y="72" width="11" height="15" rx="2.500"/><rect x="59" y="72" width="11" height="15" rx="2.500"/><rect x="75" y="72" width="11" height="15" rx="2.500"/><rect x="88" y="72" width="11" height="15" rx="2.500"/><rect x="101" y="72" width="11" height="15" rx="2.500"/></g>
+          <g font-size="11" font-weight="800" text-anchor="middle" fill="#1e3a5f"><text x="38.500" y="83.500">3</text><text x="51.500" y="83.500">8</text><text x="64.500" y="83.500">1</text><text x="80.500" y="83.500">6</text><text x="93.500" y="83.500">0</text><text x="106.500" y="83.500">5</text></g>
+        </g>
+        <g class="s2-pad">
+          <g transform="translate(318 74) scale(1.080)">
+            <use href="#g-pad" width="130" height="170"/>
+            <rect x="8" y="8" width="114" height="154" rx="8" fill="#0f172a"/>
+            <rect x="31" y="40" width="68" height="68" rx="4" fill="#fff"/>
+            <use href="#g-qr" x="36" y="45" width="58" height="58"/>
+            <path d="M24 48V37a4 4 0 0 1 4-4h11M91 33h11a4 4 0 0 1 4 4v11M106 100v11a4 4 0 0 1-4 4H91M39 115H28a4 4 0 0 1-4-4v-11" fill="none" stroke="#facc15" stroke-width="3" stroke-linecap="round"/>
+            <rect class="s2-scan" x="28" y="72" width="74" height="3" rx="1.500" fill="#22d3ee"/>
+            <circle cx="65" cy="144" r="8" fill="#fff"/><circle cx="65" cy="144" r="10.500" fill="none" stroke="#fff" stroke-width="1.500"/>
+          </g>
+        </g>
+        <g class="s2-ok">
+          <rect x="172" y="14" width="136" height="38" rx="19" fill="#047857"/>
+          <path d="M193 33l6 6 11-12" fill="none" stroke="#fff" stroke-width="3.500" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="254" y="39.500" font-size="18" font-weight="700" text-anchor="middle" fill="#fff">已配對</text>
+        </g>
+      </svg>
+      <div class="step-text">
+        <h2><b aria-hidden="true">2</b>iPad 掃描 QR Code</h2>
+        <p>打開 iPad 的「相機」，對準電腦上的 QR Code，再點跳出來的網址，用 <strong>Safari</strong> 開啟。</p>
+        <p class="note">掃不到時：在 iPad 的 Safari 開啟 <strong class="site">cast.example.com</strong>，輸入電腦上的 6 個數字。兩邊會出現同一個號碼，確認一樣再到電腦按「允許」。</p>
+      </div>
+    </li>
+
+    <li class="step">
+      <svg class="scene" viewBox="0 0 480 300" role="img" aria-label="在 iPad 上按開始投放，系統詢問是否分享螢幕時按允許">
+        <g transform="translate(140 14) scale(1.600)">
+          <use href="#g-pad" width="130" height="170"/>
+          <circle cx="65" cy="36" r="13" fill="#d1fae5" stroke="#047857" stroke-width="2"/>
+          <path d="M59 36.500l4.500 4.500 8-9" fill="none" stroke="#047857" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/>
+          <text x="65" y="64" font-size="9.500" font-weight="800" text-anchor="middle" fill="#1e3a5f">已經和電腦配對</text>
+          <rect x="20" y="73" width="90" height="22" rx="7" fill="url(#g-brand)"/>
+          <text x="65" y="87.500" font-size="9.500" font-weight="700" text-anchor="middle" fill="#fff">開始投放</text>
+          <g clip-path="url(#g-pad-screen)">
+            <g class="s3-sheet">
+              <rect x="13" y="100" width="104" height="57" rx="10" fill="#fff" stroke="#cbd5e1"/>
+              <text x="65" y="117" font-size="8.500" font-weight="700" text-anchor="middle" fill="#0f172a">要分享螢幕嗎？</text>
+              <rect x="22" y="128" width="40" height="20" rx="7" fill="#e2e8f0"/><text x="42" y="141" font-size="8" text-anchor="middle" fill="#0f172a">取消</text>
+              <rect x="68" y="128" width="40" height="20" rx="7" fill="#2563eb"/><text x="88" y="141" font-size="8" font-weight="700" text-anchor="middle" fill="#fff">允許</text>
+            </g>
+          </g>
+          <circle class="s3-finger" cx="104" cy="148" r="9" fill="rgb(15 23 42 / .28)" stroke="#fff" stroke-width="1.500"/>
+        </g>
+      </svg>
+      <div class="step-text">
+        <h2><b aria-hidden="true">3</b>按「開始投放」</h2>
+        <p>iPad 會詢問是否分享螢幕，選擇<strong>允許</strong>。</p>
+        <p class="note">通知和訊息也會出現在電腦上，建議先開啟勿擾模式。圖中的系統視窗是示意，實際樣子以您的 iPad 為準。</p>
+      </div>
+    </li>
+
+    <li class="step">
+      <svg class="scene" viewBox="0 0 480 300" role="img" aria-label="在 iPad 上畫圖，電腦畫面同步出現一樣的筆跡">
+        <g transform="translate(196 50) scale(1.130)">
+          <use href="#g-pc" width="240" height="168"/>
+          <rect x="22" y="10" width="196" height="126" rx="6" fill="#0f172a"/>
+          <rect x="76" y="10" width="88" height="126" fill="#fffbeb"/>
+          <g transform="translate(76 10) scale(.7719)">
+            <path class="s4-a" pathLength="1" d="M14 112q18-46 38-18t46-40" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>
+            <path class="s4-b" pathLength="1" d="M42 38l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linejoin="round"/>
+          </g>
+        </g>
+        <g transform="translate(22 66) scale(1.080)">
+          <use href="#g-pad" width="130" height="170"/>
+          <rect x="8" y="8" width="114" height="154" rx="8" fill="#fffbeb"/>
+          <g transform="translate(8 8)">
+            <path class="s4-a" pathLength="1" d="M14 112q18-46 38-18t46-40" fill="none" stroke="#2563eb" stroke-width="6" stroke-linecap="round"/>
+            <path class="s4-b" pathLength="1" d="M42 38l7 15 16 2-12 11 3 16-14-8-14 8 3-16-12-11 16-2z" fill="none" stroke="#f59e0b" stroke-width="5" stroke-linejoin="round"/>
+          </g>
+        </g>
+        <g fill="none" stroke="#6366f1" stroke-width="5" stroke-linecap="round">
+          <path class="s4-wave w1" d="M76 48q16-13 32 0"/><path class="s4-wave w2" d="M63 34q29-24 58 0"/>
+          <path class="s4-wave w2" d="M316 34q16-13 32 0"/><path class="s4-wave w1" d="M303 20q29-24 58 0"/>
+        </g>
+      </svg>
+      <div class="step-text">
+        <h2><b aria-hidden="true">4</b>切換到要展示的 App</h2>
+        <p>電腦出現 iPad 畫面後，就可以打開要展示的 App，電腦會同步顯示。</p>
+        <p class="note">電腦移動滑鼠，右下角會出現「全螢幕」。如果電腦畫面沒有跟著動，請回到 iPad 上的投放網頁。</p>
+      </div>
+    </li>
+
+    <li class="step">
+      <svg class="scene" viewBox="0 0 480 300" role="img" aria-label="在 iPad 按停止投放，或在電腦按結束投放">
+        <g transform="translate(24 60) scale(1.080)">
+          <use href="#g-pad" width="130" height="170"/>
+          <circle cx="65" cy="40" r="7" fill="#047857"/><circle class="s5-ping" cx="65" cy="40" r="15" fill="none" stroke="#047857" stroke-width="1.500"/>
+          <text x="65" y="86" font-size="24" font-weight="800" text-anchor="middle" fill="#4338ca">12:08</text>
+          <rect x="18" y="104" width="94" height="26" rx="8" fill="#c81e1e"/>
+          <text x="65" y="121" font-size="11" font-weight="700" text-anchor="middle" fill="#fff">停止投放</text>
+          <circle class="s5-finger" cx="96" cy="126" r="10" fill="rgb(15 23 42 / .28)" stroke="#fff" stroke-width="1.500"/>
+        </g>
+        <text x="194" y="160" font-size="22" font-weight="700" text-anchor="middle" fill="#475569">或</text>
+        <g transform="translate(220 62) scale(1.030)">
+          <use href="#g-pc" width="240" height="168"/>
+          <rect x="22" y="10" width="196" height="126" rx="6" fill="#0f172a"/>
+          <rect x="76" y="10" width="88" height="126" fill="#fffbeb"/>
+          <path d="M120 50l6 12 13 2-9 9 2 13-12-7-12 7 2-13-9-9 13-2z" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linejoin="round"/>
+          <rect x="148" y="108" width="64" height="22" rx="7" fill="#c81e1e"/>
+          <text x="180" y="122.500" font-size="10" font-weight="700" text-anchor="middle" fill="#fff">結束投放</text>
+        </g>
+      </svg>
+      <div class="step-text">
+        <h2><b aria-hidden="true">5</b>結束投放</h2>
+        <p>在 iPad 按「停止投放」，或在電腦按「結束投放」。想再投一次，直接在 iPad 按「開始投放」就好。</p>
+        <p class="note">公用電腦用完，請在首頁下方按「登出」。</p>
+      </div>
+    </li>
+  </ol>
+
+  <div id="nav" class="deck-nav" hidden>
+    <button type="button" class="btn" id="prev">上一步</button>
+    <p id="where" role="status"></p>
+    <button type="button" class="btn primary" id="next">下一步</button>
+  </div>
+
+  <section class="go glow">
+    <h2>準備好了嗎？</h2>
+    <div class="actions">
+      <a class="btn primary" href="/?host">用這台電腦接收</a>
+      <a class="btn" href="/?guest">遊客試用</a>
+      <a class="btn" href="/send">用這台 iPad 投放</a>
+    </div>
+  </section>
+
+  <section class="faq">
+    <h2>常見問題</h2>
+    <details><summary>可以直接用觸控大螢幕的瀏覽器接收嗎</summary><p>盡量不要。請先把 iPad 投放到電腦，再把電腦畫面接到大螢幕，操作起來比較方便。</p></details>
+    <details><summary>iPad 顯示「要先更新系統」</summary><p>網頁投放需要 iPadOS 27 以上，並用 Safari 開啟。請到「設定」→「一般」→「軟體更新」查看。</p></details>
+    <details><summary>切換到其他 App，投放就停了</summary><p>請確認是用 Safari 開啟投放網頁。用 Chrome 等其他瀏覽器投放時，一離開那個 App 就會停止。</p></details>
+    <details><summary>iPad 轉向，電腦上的畫面沒有跟著轉</summary><p>iPad 停在投放網頁時轉向，電腦上的畫面會自動轉正。在其他 App 裡轉向時可能不會，這時在電腦上移動滑鼠，按右下角的「旋轉畫面」，轉到正的為止。</p></details>
+    <details><summary>掃了 QR Code，還要電腦按「允許」</summary><p>QR Code 只讓第一台裝置直接連上，之後的裝置都要電腦同意，避免有人拍下 QR Code 亂投畫面。同一台 iPad 重新掃描不用再按。</p></details>
+    <details><summary>電腦顯示「連不上 iPad」</summary><p>其中一邊的網路可能擋住了直接連線。先讓 iPad 換個網路再試，例如手機熱點。換了還是不行，請通知管理員。</p></details>
+    <details><summary>輸入代碼後，顯示找不到這個代碼</summary><p>電腦上的投放網頁可能關掉了，或按過「更換代碼」。請看電腦現在顯示的 6 個數字，再輸入一次。</p></details>
+    <details><summary>電腦沒有聲音</summary><p>目前只能投放畫面。需要聲音時，請直接用 iPad 播放，或把 iPad 接上喇叭。</p></details>
+    <details><summary>播放影片時是黑畫面</summary><p>有版權保護的影片（例如 Netflix）可能不允許投放。</p></details>
+    <details><summary>iPad 要登入嗎</summary><p>不用。只有接收畫面的電腦要登入，或使用遊客試用。iPad 掃描 QR Code，或輸入代碼後由電腦按「允許」，就能投放。</p></details>
+    <details><summary>遊客和登入有什麼不同</summary><p>遊客試用每台電腦、每台 iPad 都只有一次，從連上開始算共 1 分鐘，時間到會自動結束。登入後不限時間，可以用管理員允許的 Google 帳號，或管理員給的密碼。</p></details>
+    <details><summary>畫面會被存下來嗎</summary><p>不會。畫面在 iPad 和電腦之間加密傳送，伺服器只幫兩邊配對，看不到也不會儲存畫面。</p></details>
+  </section>
+  <footer><p class="credit">原作者：瓦特老師・限非商業使用</p></footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1e3a5f">
+<!-- 貼到 FB、LINE 時顯示的預覽。圖片一定要用完整網址，而且不能是 SVG -->
+<meta name="description" content="iPad 畫面，一掃就上大螢幕。不用裝 App、不用接線，也不用同一個網路。">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="投吧!畫面~">
+<meta property="og:title" content="投吧!畫面~｜隔空投影">
+<meta property="og:description" content="iPad 畫面，一掃就上大螢幕。不用裝 App、不用接線，也不用同一個網路。">
+<meta property="og:url" content="https://cast.example.com/">
+<meta property="og:image" content="https://cast.example.com/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="投吧!畫面~ 的標誌">
+<meta name="twitter:card" content="summary_large_image">
+<title>投放 - 投吧!畫面~</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/send.js"></script>
+</head>
+<body class="sender">
+<main>
+
+  <section data-view="code" class="glow" hidden>
+    <h1 class="title"><span>投吧!</span><span class="shine">畫面~</span></h1>
+    <p class="tagline">隔空投影｜iPad 畫面，一掃就上大螢幕</p>
+    <p>iPad 不用登入，輸入代碼就能連線。</p>
+    <form id="code-form" novalidate>
+      <label for="code-input">電腦畫面上的 6 位數代碼</label>
+      <div id="cells" class="cells">
+        <input id="code-input" inputmode="numeric" autocomplete="off" maxlength="7" aria-describedby="code-error">
+        <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+      </div>
+      <p id="code-error" class="error" role="alert"></p>
+      <button type="submit" class="btn primary big">連線</button>
+    </form>
+    <p class="note">也可以用 iPad 的相機掃描電腦上的 QR Code，不用輸入代碼。</p>
+  </section>
+
+  <section data-view="busy" class="glow" hidden>
+    <span class="radar" aria-hidden="true"><i></i><i></i><i></i></span>
+    <h1 id="busy-title" role="status"></h1>
+    <p id="busy-check" class="big-number" hidden></p>
+    <p id="busy-text"></p>
+    <button type="button" class="btn quiet" data-leave>取消</button>
+  </section>
+
+  <section data-view="ready" class="glow" hidden>
+    <svg id="tick" class="tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24"/><path d="M15 27l8 8 15-16"/></svg>
+    <h1>已經和電腦配對</h1>
+    <p id="ready-code" class="tag"></p>
+    <p id="ready-message" class="message" role="status"></p>
+    <button type="button" class="btn primary big pulse" id="start">開始投放</button>
+    <p id="ready-limit" class="note" hidden></p>
+    <p class="note">系統會詢問是否分享螢幕，請選擇允許。通知和訊息也會出現在電腦上，建議先開啟勿擾模式。</p>
+    <button type="button" class="btn quiet" data-leave>改用其他代碼</button>
+  </section>
+
+  <section data-view="casting" class="glow" hidden>
+    <span class="radar live" aria-hidden="true"><i></i><i></i><i></i></span>
+    <p class="status live"><span class="dot"></span><span id="cast-status" role="status"></span></p>
+    <p id="cast-limit" class="note" hidden>遊客試用剩餘時間</p>
+    <h1 id="cast-time" class="time">00:00</h1>
+    <p id="cast-text"></p>
+    <button type="button" class="btn danger big" id="stop">停止投放</button>
+  </section>
+
+  <section data-view="over" class="glow" hidden>
+    <h1>遊客試用已經用完</h1>
+    <p id="over-text"></p>
+    <button type="button" class="btn big" data-leave>輸入代碼</button>
+  </section>
+
+  <section data-view="browser" class="glow" hidden>
+    <h1 id="browser-title"></h1>
+    <p id="browser-text"></p>
+    <a id="open-safari" class="btn primary big">用 Safari 開啟</a>
+    <p class="note">按了沒有反應時，請複製網址，再貼到 Safari。</p>
+    <button type="button" class="btn big" id="copy-url">複製網址</button>
+    <p id="browser-message" class="message" role="status"></p>
+    <button type="button" class="btn quiet" id="use-anyway">仍要在這裡投放</button>
+  </section>
+
+  <section data-view="unsupported" class="glow" hidden>
+    <h1 id="unsupported-title"></h1>
+    <p id="unsupported-text"></p>
+  </section>
+
+</main>
+<footer><a href="/guide" target="_blank" rel="noopener">使用教學</a><a href="/?host">改用這台裝置接收畫面</a><p class="credit">原作者：瓦特老師・限非商業使用</p></footer>
+</body>
+</html>
