@@ -4,7 +4,10 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
 */
 // 使用教學：卡片可以拖曳翻頁，也可以全部展開。這支程式沒載入時，五個步驟會直接全部列出來
 import { $, isTouchApple } from './common.js';
+import { setupFeedback } from './feedback.js';
 import { backdrop, calm, confetti, pointerGlow, swap } from './fx.js';
+
+setupFeedback({ page: '教學' });
 
 const FLING = 0.45;     // 放手時的速度（像素／毫秒）超過這個就翻頁
 const DISTANCE = 0.22;  // 或是拖超過卡片寬度的這個比例

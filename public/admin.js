@@ -4,6 +4,7 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
 */
 // 管理頁：維護可以使用的 Email 名單和共用密碼（只有管理員能開）
 import { $ } from './common.js';
+import { KINDS } from './feedback.js';
 import { backdrop, pointerGlow } from './fx.js';
 
 backdrop();
@@ -13,8 +14,8 @@ let known = null; // 上一次畫出來的 Email，用來標出新加入的
 async function api(method, body, path = '/api/members') {
   const res = await fetch(path, {
     method,
-    headers: body && { 'Content-Type': 'application/json' },
-    body: body && JSON.stringify(body),
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
   });
   if (res.status === 401) {
     location.replace('/login');
@@ -112,4 +113,97 @@ try {
   $('admin').hidden = false;
 } catch {
   location.replace('/'); // 不是管理員
+}
+
+/* ---------- 問題回報 ---------- */
+
+const KIND = Object.fromEntries(KINDS.map((k) => [k.id, k.label]));
+let reports = [];
+let filter = 'open';
+
+function el(tag, props = {}, ...kids) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...kids);
+  return node;
+}
+const when = (at) => new Date(at).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+function device(ua, touch) {
+  const os = /iPad/.test(ua) || (/Macintosh/.test(ua) && touch > 1) ? 'iPad' : /iPhone/.test(ua) ? 'iPhone' : /CrOS/.test(ua) ? 'Chromebook'
+    : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS/.test(ua) ? 'Mac' : '其他';
+  const ver = ua.match(/Version\/([\d.]+)/)?.[1];
+  const browser = /Line\//.test(ua) ? 'LINE' : /FBAN|FBAV/.test(ua) ? 'Facebook' : /Edg/.test(ua) ? 'Edge' : /CriOS|Chrome\//.test(ua) ? 'Chrome'
+    : /Firefox|FxiOS/.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? `Safari${ver ? ' ' + ver : ''}` : '其他瀏覽器';
+  return `${os}・${browser}`;
+}
+
+function drawReports() {
+  for (const b of document.querySelectorAll('[data-fbf]')) b.setAttribute('aria-pressed', String(b.dataset.fbf === filter));
+  const open = reports.filter((r) => r.status === 'open').length;
+  $('fb-jump').textContent = open ? `看問題回報（${open} 則待處理）` : '看問題回報';
+  const list = reports.filter((r) => (filter === 'done' ? r.status === 'done' : r.status !== 'done'));
+  if (!list.length) {
+    $('fb-list').replaceChildren(el('li', { className: 'note', textContent: filter === 'done' ? '還沒有處理好的回報。' : '目前沒有待處理的回報 ^_^' }));
+    return;
+  }
+  $('fb-list').replaceChildren(...list.map((r) => {
+    const c = r.ctx ?? {};
+    const meta = el('p', { className: 'fb-meta' },
+      el('b', { textContent: KIND[r.kind] ?? '其他' }), el('span', { textContent: when(r.at) }),
+      el('span', { textContent: r.who || (c.page === '投放' ? '投放的裝置（不用登入）' : '沒有登入') }),
+      el('span', { textContent: `${c.page || '—'}頁` }), el('span', { textContent: device(c.device ?? '', c.touch ?? 0) }));
+    const item = el('li', { className: 'fb-item' }, meta, el('p', { className: 'fb-msg', textContent: r.text }));
+    // 截圖在伺服器檢查過只能是 JPEG 的 data URL
+    if (/^data:image\/jpeg;base64,/.test(r.shot)) {
+      const zoom = el('button', { type: 'button', className: 'fb-shot', ariaLabel: '放大或縮小截圖' }, el('img', { src: r.shot, alt: '回報時的畫面截圖' }));
+      zoom.onclick = () => zoom.classList.toggle('big');
+      item.append(zoom);
+    } else item.append(el('p', { className: 'note', textContent: '（沒有截圖）' }));
+    const ctx = el('dl', { className: 'fb-ctx' });
+    const add = (k, v) => ctx.append(el('dt', { textContent: k }), v instanceof Node ? el('dd', {}, v) : el('dd', { textContent: v || '—' }));
+    add('網址', c.path);
+    add('畫面大小', c.viewport);
+    add('瀏覽器', c.device);
+    add('程式錯誤', c.errors?.length ? c.errors.join('\n') : '沒有');
+    add('連線紀錄', c.log?.length ? el('ol', {}, ...c.log.map((t) => el('li', { textContent: t }))) : '沒有');
+    item.append(el('details', {}, el('summary', { textContent: '網址、裝置與連線紀錄' }), ctx));
+    const say = el('span', { className: 'note', role: 'status' });
+    const act = (text, cls, fn) => { const b = el('button', { type: 'button', className: `btn ${cls}`, textContent: text }); b.onclick = () => fn(b); return b; };
+    const save = async (b, method, body) => {
+      b.disabled = true;
+      say.textContent = '儲存中…';
+      try {
+        reports = await api(method, body, '/api/feedback');
+        drawReports();
+      } catch (err) {
+        say.textContent = `沒有成功：${err.message}`;
+        b.disabled = false;
+      }
+    };
+    item.append(el('div', { className: 'fb-acts' },
+      r.status === 'done'
+        ? act('改回待處理', '', (b) => save(b, 'PATCH', { id: r.id, status: 'open' }))
+        : act('處理好了', 'primary', (b) => save(b, 'PATCH', { id: r.id, status: 'done' })),
+      // 刪除要按兩次：第一次只把按鈕改成「確定刪除？」
+      act('刪除', 'quiet', (b) => {
+        if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '確定刪除？（刪了不能復原）'; return; }
+        save(b, 'DELETE', { id: r.id });
+      }),
+      say));
+    return item;
+  }));
+}
+
+document.querySelector('.fb-tabs').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-fbf]');
+  if (b) { filter = b.dataset.fbf; drawReports(); }
+});
+
+if (!$('admin').hidden) {
+  try {
+    reports = await api('GET', null, '/api/feedback');
+    drawReports();
+  } catch (err) {
+    $('fb-list').replaceChildren(el('li', { className: 'note', textContent: `回報讀取失敗：${err.message}` }));
+  }
 }

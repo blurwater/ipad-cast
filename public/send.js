@@ -7,17 +7,21 @@ import {
   $, candidateQueue, connectRoom, deviceToken, duration, formatCode, isChromebook, isTouchApple, keepAwake,
   otherAppleBrowser, randomToken, readSession, writeSession,
 } from './common.js';
+import { setupFeedback } from './feedback.js';
 import { backdrop, confetti, pointerGlow } from './fx.js';
 
 const MAX_EDGE = 1920;             // 長邊最多送 1920 像素，文字清楚又不會太吃網路
 const MAX_BITRATE = 8_000_000;
+const SMALL_EDGE = 1280;           // 電腦上超過 4 台並排時，每格只有三分之一寬，送小一點就夠
+const SMALL_BITRATE = 2_500_000;
 const ANSWER_TIMEOUT_MS = 8_000;
 const DISCONNECT_GRACE_MS = 4_000; // 短暫中斷常會自己恢復，先等一下
 const SLOW_CONNECT_MS = 20_000;
 const LIMIT_GRACE_S = 2;           // 時間到由電腦端結束；電腦沒有動作的話，多等這麼久就自己停
 
-// Chromebook 可以選整個螢幕、視窗或分頁，先幫忙停在「整個螢幕」，切換 App 才看得到。Safari 不需要，維持原樣
-const CAPTURE = isChromebook() ? { video: { displaySurface: 'monitor' }, monitorTypeSurfaces: 'include' } : { video: true };
+// 先幫忙停在「整個螢幕」，切換 App 才看得到。Chromebook 可以選整個螢幕、視窗或分頁；
+// iPadOS 的「螢幕共享」預設只勾 Safari，有沒有照這個提示改，要看系統版本
+const CAPTURE = { video: { displaySurface: 'monitor' }, monitorTypeSurfaces: 'include' };
 
 const stayAwake = keepAwake();
 let pairing = null;   // { code, token, key? }
@@ -104,7 +108,7 @@ function pair(next) {
     onFatal(reason) {
       accepted = false;
       if (reason === 'trial') return trialOver();
-      if (stream) stopCast();
+      if (stream) stopCast('', undefined, `和伺服器的連線被關閉（${reason}）`);
       writeSession('sender', null);
       showCodeForm({
         'not-found': '找不到這個代碼。請確認電腦上的投放網頁還開著，代碼沒有換過。',
@@ -117,7 +121,7 @@ function pair(next) {
 }
 
 function leave() {
-  if (stream) stopCast();
+  if (stream) stopCast('', undefined, '按了換一台電腦');
   room?.close();
   room = null;
   accepted = false;
@@ -142,7 +146,10 @@ function onMessage(msg) {
       $('ready-limit').textContent = `這台電腦是遊客試用，只有一次，共 ${duration(limit)}。`;
       if (!stream) showReady();
       else if (!peer) openPeer();
-      else if (peer.pc.connectionState !== 'connected') negotiate(peer, true);
+      else if (peer.pc.connectionState !== 'connected') {
+        peer.held = false; // 排隊中斷線又連上：重新報名，電腦會再排一次
+        negotiate(peer, true);
+      }
       break;
     case 'host-online':
       // 電腦重新整理了網頁，要重新建立連線；只是短暫斷線就不用
@@ -197,7 +204,7 @@ $('start').onclick = async () => {
   logs.length = 0;
   track.contentHint = 'detail'; // 優先保持文字清楚
   track.onended = () => {
-    if (stream === captured) stopCast('投放已經停止。要繼續請再按一次。');
+    if (stream === captured) stopCast('投放已經停止。要繼續請再按一次。', undefined, `系統停止了螢幕分享${document.hidden ? '（網頁在背景）' : ''}`);
   };
   track.onmute = () => setMuted(true);
   track.onunmute = () => setMuted(false);
@@ -210,9 +217,10 @@ $('start').onclick = async () => {
   if (accepted) openPeer(); // 還沒連上伺服器的話，等 accepted 訊息再開始
 };
 
-/** reason：'limit' 是遊客時間到，電腦端會跟著顯示說明 */
-function stopCast(message = '', reason) {
+/** reason：'limit' 是遊客時間到，電腦端會跟著顯示說明。why：記在紀錄裡，查問題用 */
+function stopCast(message = '', reason, why = '') {
   if (!stream) return;
+  if (why) note(`停止投放：${why}`);
   const captured = stream;
   stream = null;
   if (peer) {
@@ -250,7 +258,8 @@ function openPeer() {
   const pc = new RTCPeerConnection({ iceServers: ice });
   const me = (peer = { sid: randomToken(), pc, queue: candidateQueue(pc), n: 0, openedAt: Date.now(), everConnected: false });
 
-  pc.addTransceiver(stream.getVideoTracks()[0], { direction: 'sendonly', streams: [stream] });
+  const transceiver = pc.addTransceiver(stream.getVideoTracks()[0], { direction: 'sendonly', streams: [stream] });
+  preferH264(transceiver);
   me.channel = pc.createDataChannel('control');
   me.channel.onmessage = (e) => onSignal(JSON.parse(e.data));
   me.channel.onopen = () => {
@@ -276,7 +285,7 @@ function openPeer() {
           endsAt ||= Date.now() + limit * 1000;
           room.send({ t: 'started' });
         }
-        setCastStatus('正在投放', castHint());
+        castStatus(me);
         break;
       case 'disconnected':
         setCastStatus('連線不穩', '正在重新連線。');
@@ -312,6 +321,7 @@ async function onSignal(data) {
   if (!me || data.sid !== me.sid) return;
   switch (data.kind) {
     case 'answer':
+      showLabel(data.label);
       if (data.n !== me.n || me.pc.signalingState !== 'have-local-offer') return; // 過期的回覆
       clearTimeout(me.answerTimer);
       me.held = false;
@@ -329,10 +339,15 @@ async function onSignal(data) {
     case 'hold':
       clearTimeout(me.answerTimer);
       me.held = true;
-      setCastStatus('等待電腦切換', '電腦正在顯示另一台裝置，請在電腦上按「切換」。');
+      showLabel(data.label);
+      setCastStatus('排隊中', '電腦上的畫面滿了。輪到你，或老師點你的號碼時，畫面就會出現在電腦上。');
+      break;
+    case 'show':
+      showLabel(data.label);
+      setShown(me, !!data.on, !!data.small);
       break;
     case 'reject':
-      stopCast('電腦正在顯示另一台裝置，沒有切換。');
+      stopCast('老師沒有選這個畫面。', undefined, '電腦沒有選這台');
       break;
     case 'end':
       if (data.reason === 'limit') return trialOver();
@@ -341,21 +356,64 @@ async function onSignal(data) {
   }
 }
 
-// iPad 螢幕像素很多，縮到長邊 1920 再送，並優先保住清晰度
+// 優先用 H.264：每台 iPad、Chromebook 都有硬體編碼，省電又不燙。
+// iPadOS 27.3 的 Safari 加了 AV1 軟體編碼，iPad 9 沒有 AV1 硬體，選到的話要用處理器硬算
+function preferH264(transceiver) {
+  const codecs = RTCRtpSender.getCapabilities?.('video')?.codecs;
+  if (!codecs || !transceiver.setCodecPreferences) return;
+  const rank = (c) => (/h264/i.test(c.mimeType) ? 0 : /av1/i.test(c.mimeType) ? 2 : 1);
+  try {
+    transceiver.setCodecPreferences([...codecs].sort((a, b) => rank(a) - rank(b)));
+  } catch (err) {
+    note(`沒辦法指定編碼：${err.message}`);
+  }
+}
+
+// iPad 螢幕像素很多，縮到長邊 1920 再送，並優先保住清晰度。電腦上的格子小時再縮小一些
 async function tune(pc) {
+  const small = peer?.pc === pc && peer.small;
   const sender = pc.getSenders().find((s) => s.track?.kind === 'video');
   const params = sender?.getParameters();
   if (!params?.encodings?.length) return;
   const { width = 0, height = 0 } = sender.track.getSettings();
   params.degradationPreference = 'maintain-resolution';
-  params.encodings[0].maxBitrate = MAX_BITRATE;
-  params.encodings[0].scaleResolutionDownBy = Math.max(1, Math.max(width, height) / MAX_EDGE);
+  params.encodings[0].maxBitrate = small ? SMALL_BITRATE : MAX_BITRATE;
+  params.encodings[0].scaleResolutionDownBy = Math.max(1, Math.max(width, height) / (small ? SMALL_EDGE : MAX_EDGE));
   await sender.setParameters(params).catch((err) => note(`畫質設定沒有套用：${err.message}`));
+}
+
+/** 電腦上畫面滿了的時候，沒顯示的裝置先不送畫面，省下教室的網路；連線還在，老師一點就換上 */
+async function setShown(me, on, small) {
+  if (me.small !== small) {
+    me.small = small;
+    if (on && me.paused === false) await tune(me.pc);
+  }
+  if (me.paused === !on) return castStatus(me);
+  me.paused = !on;
+  const { sender } = me.pc.getTransceivers().find((t) => t.receiver.track.kind === 'video') ?? {};
+  try {
+    await sender?.replaceTrack(on ? stream?.getVideoTracks()[0] ?? null : null);
+    if (on) await tune(me.pc);
+  } catch (err) {
+    note(`切換畫面失敗：${err.message}`);
+  }
+  note(on ? '電腦開始顯示這台' : '電腦先顯示別台，這台排隊中');
+  castStatus(me);
+}
+function castStatus(me) {
+  if (me !== peer || me.pc.connectionState !== 'connected') return;
+  if (me.paused) setCastStatus('排隊中', '老師正在看別人的畫面。點到你的號碼時，畫面就會出現在電腦上。');
+  else setCastStatus('正在投放', castHint());
 }
 
 /* ---------- 狀態與紀錄 ---------- */
 
 const logs = [];
+
+setupFeedback({
+  page: '投放',
+  log: () => logs.map(({ at, text }) => `${new Date(at).toLocaleTimeString('zh-TW', { hour12: false })}　${text}`),
+});
 
 function note(text) {
   const item = { kind: 'log', text, at: Date.now() };
@@ -394,10 +452,18 @@ function control(msg) {
 /** 只分享視窗或分頁時，切到別的 App 電腦看不到，要說清楚 */
 function castHint() {
   const { displaySurface } = stream?.getVideoTracks()[0]?.getSettings() ?? {};
-  if (isChromebook() && (displaySurface === 'window' || displaySurface === 'browser')) {
-    return `現在只分享一個${displaySurface === 'window' ? '視窗' : '分頁'}，切到別的 App 時電腦看不到。要分享全部，請停止後重新投放，選「整個螢幕」。`;
+  if (displaySurface === 'window' || displaySurface === 'browser') {
+    const what = displaySurface === 'window' ? '視窗' : isChromebook() ? '分頁' : '網頁';
+    return `現在只分享這個${what}，切到別的 App 時就會停止。要分享全部，請按「停止投放」再重新投放，選「整個螢幕」。`;
   }
-  return '現在可以切換到其他 App。請留意電腦畫面有沒有跟著動。';
+  if (isChromebook()) return '現在可以切換到其他 App。請留意電腦畫面有沒有跟著動。';
+  return '成功了！按 Home 鍵回到桌面（沒有 Home 鍵就從底部往上滑），就可以去做作業了，電腦畫面會跟著動。';
+}
+/** 電腦幫每台裝置編的號碼，老師可以叫「3 號」 */
+function showLabel(n) {
+  if (!Number.isInteger(n) || n < 1) return;
+  $('cast-label').textContent = `你是 ${n} 號`;
+  $('cast-label').hidden = false;
 }
 function setCastStatus(status, text) {
   $('cast-status').textContent = status;
@@ -406,7 +472,7 @@ function setCastStatus(status, text) {
 
 /** 試用用完了，這台電腦和這台 iPad 都不能再用遊客身分投放 */
 function trialOver() {
-  if (stream) stopCast('', 'limit');
+  if (stream) stopCast('', 'limit', '遊客試用時間到');
   room?.close();
   room = null;
   accepted = false;
@@ -435,10 +501,12 @@ document.addEventListener('visibilitychange', () => {
   if (stream) note(document.hidden ? '離開投放網頁，切到背景' : '回到投放網頁');
   if (!document.hidden) checkFacing(true);
 });
+document.addEventListener('freeze', () => stream && note('系統把投放網頁凍結了'));
+document.addEventListener('resume', () => stream && note('投放網頁從凍結恢復'));
 window.addEventListener('pagehide', (e) => {
-  if (stream && !e.persisted) stopCast();
+  if (stream && !e.persisted) stopCast('', undefined, '投放網頁被關閉或重新載入');
 });
-$('stop').onclick = () => stopCast('投放已經停止。');
+$('stop').onclick = () => stopCast('投放已經停止。', undefined, '按了「停止投放」');
 
 /* ---------- 開始 ---------- */
 
@@ -454,6 +522,7 @@ function readLink() {
 if (isChromebook()) {
   $('code-intro').textContent = 'Chromebook 不用登入，輸入代碼就能連線。';
   $('code-note').textContent = '代碼在電腦的投放網頁上。輸入後，到電腦上按「允許」。';
+  $('ready-steps').hidden = true;
   $('ready-note').textContent = '接著會詢問要分享什麼，請選「整個螢幕」，點一下畫面的縮圖，再按「分享」。通知也會出現在電腦上，建議先開啟勿擾模式。';
 }
 
@@ -494,7 +563,7 @@ window.addEventListener('hashchange', () => {
   if (current === 'browser') return start(); // 又掃了一次，換成新的網址
   const link = readLink();
   if (!link) return;
-  if (stream) stopCast();
+  if (stream) stopCast('', undefined, '掃了另一個 QR Code');
   pair(link);
 });
 start();

@@ -10,6 +10,10 @@
 
 「QR Code」是 DENSO WAVE INCORPORATED 的註冊商標。
 
+## public/vendor/html2canvas.min.js（回報問題時截圖）
+
+html2canvas 1.4.1，Copyright (c) 2012 Niklas von Hertzen，MIT 授權。全文見 [public/vendor/THIRD-PARTY-NOTICES.md](public/vendor/THIRD-PARTY-NOTICES.md)。
+
 ## Google 登入
 
 登入頁會從 `www.gstatic.com` 載入 Firebase JavaScript SDK（Apache License 2.0）。這個專案沒有附上它的程式碼。

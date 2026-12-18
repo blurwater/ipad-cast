@@ -67,26 +67,57 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
 </main>
 
 <section id="stage" class="stage" hidden>
-  <video id="video" autoplay muted playsinline></video>
-  <div id="overlay" class="overlay" role="status" hidden>
-    <p id="overlay-title"></p>
-    <p id="overlay-text"></p>
-  </div>
+  <div id="tiles" class="tiles"></div>
+  <template id="tile-template">
+    <figure class="tile">
+      <video autoplay muted playsinline></video>
+      <figcaption class="tag"></figcaption>
+      <div class="overlay" role="status" hidden>
+        <p class="overlay-title"></p>
+        <p class="overlay-text"></p>
+      </div>
+      <div class="tile-tools">
+        <button type="button" class="btn dark" data-turn>旋轉</button>
+        <button type="button" class="btn danger" data-close>結束這台</button>
+      </div>
+    </figure>
+  </template>
   <div id="timer" class="timer" role="timer" aria-label="遊客試用剩餘秒數" hidden>
     <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle id="timer-ring" cx="22" cy="22" r="19" pathLength="1"/></svg>
     <b id="timer-left"></b><span>遊客試用</span>
   </div>
+  <nav id="roster" class="roster" aria-label="投放的裝置" hidden></nav>
   <div id="bar" class="bar">
+    <button type="button" class="btn dark" id="layout" hidden>一次一台</button>
+    <button type="button" class="btn dark" id="join-toggle" aria-expanded="false" aria-controls="join">讓更多裝置加入</button>
     <button type="button" class="btn dark" id="rotate">旋轉畫面</button>
     <button type="button" class="btn dark" data-fullscreen>全螢幕</button>
     <button type="button" class="btn dark" id="info-toggle" aria-expanded="false" aria-controls="info">連線資訊</button>
     <button type="button" class="btn danger" id="stop">結束投放</button>
   </div>
+  <aside id="join" class="join" hidden aria-labelledby="join-title">
+    <div class="join-card">
+      <div class="join-scan">
+        <svg id="join-qr" role="img" aria-label="加入投放的 QR Code" shape-rendering="crispEdges"><path></path></svg>
+        <p class="join-alt">沒有相機？到 <strong id="join-site"></strong><br>輸入代碼 <strong id="join-code" class="join-code"></strong></p>
+      </div>
+      <div class="join-steps">
+        <h2 id="join-title">同學，這樣加入投放</h2>
+        <ol>
+          <li><b>用 iPad 相機掃左邊的 QR Code</b><span>點跳出來的網址，用 Safari 打開</span></li>
+          <li><b>按「開始投放」</b><span>Chromebook 也一樣</span></li>
+          <li><b>點一下白色畫面</b><span>左上角有紅點的那個；跳出「螢幕共享」的話，點「共享整個螢幕」</span></li>
+          <li><b>按 Home 鍵回到桌面</b><span>看到「你是 N 號」就成功了，可以去做作業，大螢幕會跟著動</span></li>
+        </ol>
+        <button type="button" class="btn primary big" id="join-close">好了，收起來</button>
+      </div>
+    </div>
+  </aside>
   <aside id="info" class="info" hidden>
     <dl id="stats"></dl>
     <h2>紀錄</h2>
     <ol id="log"></ol>
-    <button type="button" class="btn dark" id="copy-log">複製紀錄</button>
+    <div class="actions"><button type="button" class="btn dark" id="copy-log">複製紀錄</button><button type="button" class="btn dark" id="report">回報問題</button></div>
   </aside>
 </section>
 

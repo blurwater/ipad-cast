@@ -27,6 +27,12 @@ const TRIAL_MS = GUEST_SECONDS * 1000;
 const TRIAL_COOKIE = '__Host-cast-trial';
 const TRIAL_KEEP_MS = 400 * 24 * 60 * 60 * 1000; // 瀏覽器最多讓 Cookie 保存 400 天，紀錄也保留一樣久
 
+// 問題回報：同一個對外 IP 一小時內最多送幾則（全校共用一個 IP，不能太低）；待處理的太多就先不收
+const FEEDBACK_WINDOW_MS = 60 * 60 * 1000;
+const FEEDBACK_PER_IP = 20;
+const FEEDBACK_OPEN_MAX = 300;
+const FEEDBACK_DONE_KEEP = 100;
+
 /* ---------- 驗證 Google 登入憑證 ---------- */
 
 let keyCache = new Map(); // kid → 公鑰
@@ -128,7 +134,7 @@ export async function guestId(request, env) {
 
 /* ---------- 登入與名單的 API ---------- */
 
-const json = (data, status = 200, headers = {}) =>
+export const json = (data, status = 200, headers = {}) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store', ...headers } });
 
 const EMAIL = /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/;
@@ -139,6 +145,7 @@ export async function handleAuth(request, env, path) {
 
   if (route === 'GET /api/me') {
     const user = await currentUser(request, env);
+    if (user?.admin) user.feedback = await members(env).openFeedback(); // 管理員在首頁看得到有幾則待處理的回報
     return user ? json(user) : json({ error: '請先登入' }, 401);
   }
 
@@ -208,17 +215,17 @@ export async function handleAuth(request, env, path) {
 }
 
 /** 猜密碼的次數依這個計算。IPv6 一台裝置就能換很多位址，所以只看前半段 */
-function guesser(request) {
+export function guesser(request) {
   const ip = request.headers.get('CF-Connecting-IP') ?? 'local';
   return ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
 }
 
-async function readJson(request) {
+export async function readJson(request, max = MAX_BODY) {
   try {
     const chunks = [];
     let size = 0;
     for await (const chunk of request.body ?? []) {
-      if ((size += chunk.byteLength) > MAX_BODY) return {};
+      if ((size += chunk.byteLength) > max) return {};
       chunks.push(chunk);
     }
     const body = JSON.parse(await new Blob(chunks).text());
@@ -242,6 +249,9 @@ export class Members extends DurableObject {
       CREATE TABLE IF NOT EXISTS trials (id TEXT PRIMARY KEY, started_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS passwords (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL, set_at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS wrong_passwords (ip TEXT NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS feedback (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, at INTEGER NOT NULL, kind TEXT NOT NULL, text TEXT NOT NULL,
+        shot TEXT NOT NULL, ctx TEXT NOT NULL, who TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', ip TEXT NOT NULL);
     `);
   }
 
@@ -328,6 +338,43 @@ export class Members extends DurableObject {
       if (email !== this.admin) this.sql.exec('INSERT OR IGNORE INTO members VALUES (?, ?)', email, Date.now());
     }
     return this.list();
+  }
+
+  /* 問題回報（src/feedback.js 會先檢查內容） */
+
+  /** 回傳 'ok' 或 'busy'（同一個網路送太多，或待處理的已經太多） */
+  addFeedback({ kind, text, shot, ctx, who }, ip) {
+    const now = Date.now();
+    const [count] = this.sql.exec(
+      "SELECT TOTAL(ip = ? AND at > ?) AS mine, TOTAL(status = 'open') AS open FROM feedback", ip, now - FEEDBACK_WINDOW_MS).toArray();
+    if (count.mine >= FEEDBACK_PER_IP || count.open >= FEEDBACK_OPEN_MAX) return 'busy';
+    this.sql.exec('INSERT INTO feedback (at, kind, text, shot, ctx, who, ip) VALUES (?, ?, ?, ?, ?, ?, ?)', now, kind, text, shot, JSON.stringify(ctx), who, ip);
+    // 處理好的只留最新的一些，免得越存越多
+    this.sql.exec(`DELETE FROM feedback WHERE status = 'done' AND id NOT IN
+      (SELECT id FROM feedback WHERE status = 'done' ORDER BY id DESC LIMIT ?)`, FEEDBACK_DONE_KEEP);
+    return 'ok';
+  }
+
+  /** 管理員看的清單，新的在前面。不回傳 IP */
+  feedbackList() {
+    return this.sql.exec('SELECT id, at, kind, text, shot, ctx, who, status FROM feedback ORDER BY id DESC').toArray()
+      .map((row) => ({ ...row, ctx: JSON.parse(row.ctx) }));
+  }
+
+  /** 給 Gmail 通知用（src/feedback.js 的 NotifyFeed）：at 之後的回報，舊的在前。不含截圖和 IP */
+  feedbackSince(at, limit) {
+    return this.sql.exec(`SELECT at, kind, text, ctx, who, length(shot) > 0 AS shot FROM feedback
+      WHERE at > ? ORDER BY at, id LIMIT ?`, at, limit).toArray().map((row) => ({ ...row, ctx: JSON.parse(row.ctx), shot: !!row.shot }));
+  }
+
+  openFeedback() {
+    return this.sql.exec("SELECT COUNT(*) AS n FROM feedback WHERE status = 'open'").one().n;
+  }
+
+  setFeedback(id, status) {
+    if (status === 'gone') this.sql.exec('DELETE FROM feedback WHERE id = ?', id);
+    else this.sql.exec('UPDATE feedback SET status = ? WHERE id = ?', status, id);
+    return this.feedbackList();
   }
 
   remove(email) {

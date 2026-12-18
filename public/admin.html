@@ -16,7 +16,7 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
 </head>
 <body class="admin">
 <main id="admin" hidden>
-  <p><a href="/">回到投放畫面</a></p>
+  <p><a href="/">回到投放畫面</a>　<a href="#feedback" id="fb-jump">看問題回報</a></p>
   <h1 class="shine">名單與密碼</h1>
   <p>名單上的人可以用 Google 帳號登入，在電腦上接收 iPad 畫面。</p>
   <p id="domain" hidden></p>
@@ -38,6 +38,16 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
     <button type="submit" class="btn primary">更換密碼</button>
   </form>
   <p id="password-message" class="message" role="status"></p>
+
+  <section id="feedback" aria-labelledby="fb-heading">
+    <h2 id="fb-heading">問題回報</h2>
+    <p class="note">大家從網頁右側的回報按鈕送來的問題，附有當時的畫面和連線紀錄。</p>
+    <div class="fb-tabs" role="group" aria-label="篩選回報">
+      <button type="button" class="btn" data-fbf="open" aria-pressed="true">待處理</button>
+      <button type="button" class="btn" data-fbf="done" aria-pressed="false">處理好了</button>
+    </div>
+    <ul id="fb-list" class="fb-list"></ul>
+  </section>
 
   <h2 id="count"></h2>
   <ul id="members" class="members"></ul>

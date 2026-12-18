@@ -7,15 +7,17 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
 // 畫面走 WebRTC 在兩台裝置之間加密傳送，不經過、也不儲存在這支程式。
 import { DurableObject } from 'cloudflare:workers';
 import { GUEST_SECONDS, guestId, handleAuth, members, sessionId, sha256 } from './auth.js';
+import { handleFeedback } from './feedback.js';
 
 export { Members } from './auth.js';
+export { NotifyFeed } from './feedback.js'; // 給另一支寄通知信的 Worker 用的服務繫結入口，沒用到可以不管
 
 const MAX_MESSAGE = 64 * 1024;
-const MAX_SOCKETS = 30;
+const MAX_SOCKETS = 80;        // 一整班的 iPad、Chromebook 加上排隊和重連
 const MAX_SILENT = 10;         // 連上卻不說自己是誰的連線，超過就關掉最早的
 const MAX_RATE = 150;          // 每條連線 10 秒內最多幾則訊息，正常配對大約 20 到 50 則
 const MAX_PENDING = 3;
-const MAX_ACCEPTED = 20;
+const MAX_ACCEPTED = 60;
 const ROOM_IDLE_MS = 2 * 60 * 60 * 1000; // 電腦離線 2 小時後清掉房間
 const TURN_TTL_SECONDS = 12 * 60 * 60;
 const TRIAL_GRACE_MS = 4000;   // 試用時間到先讓兩邊的網頁自己結束，再由伺服器關掉房間
@@ -45,7 +47,8 @@ export default {
     if (changes && !sameOrigin(request, url)) return new Response('不允許的來源', { status: 403 });
 
     if (!match) {
-      return (await handleAuth(request, env, url.pathname)) ?? new Response('找不到這個頁面', { status: 404 });
+      return (await handleAuth(request, env, url.pathname)) ?? (await handleFeedback(request, env, url.pathname))
+        ?? new Response('找不到這個頁面', { status: 404 });
     }
 
     // 電腦（接收端）要登入，或用只能試用一次的遊客身分；iPad（投放端）靠電腦上的 QR Code 或允許，不用登入
@@ -177,10 +180,10 @@ export class Room extends DurableObject {
     // 帶了別間的通行碼：掃到舊的 QR Code，代碼已經換人用了
     if (!room || (msg.key !== undefined && msg.key !== room.key)) return ws.close(CLOSE.NOT_FOUND, 'not found');
 
-    // 允許過的同一台裝置直接放行。QR Code 只讓第一台直接連上；
-    // 之後的要電腦同意，免得有人拍下 QR Code，趁空檔把自己的畫面投到教室
+    // 允許過的同一台裝置、掃了 QR Code 的直接放行（全班可以一起掃）。
+    // 手動輸入代碼的要電腦同意，免得教室外的人猜到 6 個數字就投進來
     const known = room.accepted.find((a) => a.token === msg.token);
-    if (known || (msg.key === room.key && !room.accepted.length)) {
+    if (known || msg.key === room.key) {
       return this.accept(ws, known?.id ?? crypto.randomUUID(), msg.token, !!msg.fresh);
     }
     if (this.sockets('pending').length >= MAX_PENDING) return ws.close(CLOSE.BUSY, 'busy');

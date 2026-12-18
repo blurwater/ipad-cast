@@ -61,13 +61,19 @@ Required Notice: Copyright (c) 2026 瓦特老師 (https://github.com/blurwater/i
     <p id="ready-message" class="message" role="status"></p>
     <button type="button" class="btn primary big pulse" id="start">開始投放</button>
     <p id="ready-limit" class="note" hidden></p>
-    <p id="ready-note" class="note">系統會詢問是否分享螢幕，請選擇允許。通知和訊息也會出現在電腦上，建議先開啟勿擾模式。</p>
+    <ol id="ready-steps" class="pad-steps">
+      <li>按上面的「開始投放」</li>
+      <li>跳出<b>白色全螢幕畫面</b>（左上角有紅點）：<b>點一下白色畫面</b><br><span>跳出「螢幕共享」視窗的話：點「共享整個螢幕」</span></li>
+      <li>按 <b>Home 鍵</b>回到桌面，就可以去做作業了<br><span>沒有 Home 鍵的 iPad：從螢幕底部往上滑</span></li>
+    </ol>
+    <p id="ready-note" class="note">通知和訊息也會出現在電腦上，建議先開啟勿擾模式。</p>
     <button type="button" class="btn quiet" data-leave>改用其他代碼</button>
   </section>
 
   <section data-view="casting" class="glow" hidden>
     <span class="radar live" aria-hidden="true"><i></i><i></i><i></i></span>
     <p class="status live"><span class="dot"></span><span id="cast-status" role="status"></span></p>
+    <p id="cast-label" class="tag" hidden></p>
     <p id="cast-limit" class="note" hidden>遊客試用剩餘時間</p>
     <h1 id="cast-time" class="time">00:00</h1>
     <p id="cast-text"></p>

@@ -320,11 +320,86 @@ a.btn { display: inline-grid; place-items: center; text-align: center; text-deco
 
 .stage { position: fixed; inset: 0; background: #000; color: #fff; }
 .stage.idle { cursor: none; }
-.stage video {
-  position: absolute; left: 50%; top: 50%; width: 100vw; height: 100vh; object-fit: contain; display: block;
+/* 每台裝置一格：1 台放滿，2 台左右並排，3、4 台排成田字，5、6 台 3×2，7 到 9 台 3×3 */
+.tiles { position: absolute; inset: 0; display: grid; grid: 1fr / 1fr; gap: 6px; }
+.tiles[data-count="2"] { grid: 1fr / 1fr 1fr; }
+.tiles[data-count="3"], .tiles[data-count="4"] { grid: 1fr 1fr / 1fr 1fr; }
+.tiles[data-count="5"], .tiles[data-count="6"] { grid: 1fr 1fr / 1fr 1fr 1fr; }
+.tiles[data-count="7"], .tiles[data-count="8"], .tiles[data-count="9"] { grid: 1fr 1fr 1fr / 1fr 1fr 1fr; }
+.tile { position: relative; margin: 0; overflow: hidden; container-type: size; background: #000; animation: fade .35s; }
+.tiles[data-count="1"] .tile { cursor: default; }
+.tiles.many .tile { cursor: zoom-in; }
+.tiles.many[data-count="1"] .tile { cursor: zoom-out; }
+.tile video {
+  position: absolute; left: 50%; top: 50%; width: 100cqw; height: 100cqh; object-fit: contain; display: block;
   transform: translate(-50%, -50%) rotate(var(--turn, 0deg)); transition: transform .35s var(--out);
 }
-.stage video.sideways { width: 100vh; height: 100vw; } /* 轉 90 度後，寬和高要對調才會剛好放滿 */
+.tile video.sideways { width: 100cqh; height: 100cqw; } /* 轉 90 度後，寬和高要對調才會剛好放滿 */
+/* 號碼牌：只有一台時不用 */
+.tile .tag {
+  position: absolute; left: 14px; top: 14px; padding: 4px 14px; border-radius: 99px;
+  background: rgb(15 23 42 / .72); border: 1px solid rgb(148 163 184 / .5);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  color: #fff; font-size: clamp(16px, 1.6vw, 26px); font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.tile-tools { position: absolute; right: 12px; top: 12px; display: flex; gap: 8px; transition: opacity .3s; }
+.tiles:not(.many) .tag, .tiles:not(.many) .tile-tools { display: none; }
+.stage.idle .tile-tools:not(:focus-within) { opacity: 0; pointer-events: none; }
+.tile-tools .btn { min-height: 40px; padding: 6px 14px; font-size: 15px; }
+/* 名單：每台一個號碼，點了就放上電腦 */
+.roster {
+  position: absolute; left: 20px; bottom: 20px; max-width: calc(100vw - 760px);
+  display: flex; flex-wrap: wrap; gap: 8px;
+  transition: opacity .3s, transform .4s var(--out);
+}
+.stage.idle .roster:not(:focus-within) { opacity: 0; transform: translateY(14px); pointer-events: none; }
+.chip {
+  min-width: 64px; min-height: 44px; padding: 6px 14px; border-radius: 99px; cursor: pointer;
+  font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; color: #e2e8f0;
+  background: rgb(15 23 42 / .78); border: 1px solid rgb(148 163 184 / .5);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  transition: background .2s, transform .2s var(--spring);
+}
+.chip:hover { transform: translateY(-2px); }
+.chip.on { color: #fff; background: #4f46e5; border-color: #a5b4fc; }
+.chip.held { color: #94a3b8; border-style: dashed; }
+/* 讓更多裝置加入：投放中也能掃 */
+.join {
+  position: absolute; inset: 0; z-index: 30; padding: 24px;
+  display: grid; place-items: center;
+  background: rgb(2 6 23 / .72); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  animation: fade .25s var(--out);
+}
+.join[hidden] { display: none; }
+.join-card {
+  width: min(1180px, 100%); max-height: 100%; overflow: auto; padding: clamp(20px, 3.5vw, 44px);
+  display: grid; grid-template-columns: auto 1fr; gap: clamp(20px, 4vw, 56px); align-items: center;
+  background: #fff; color: var(--text); border-radius: 28px;
+  box-shadow: 0 40px 120px -30px rgb(0 0 0 / .8); animation: pop .4s var(--spring);
+}
+.join-scan { display: grid; gap: 16px; justify-items: center; text-align: center; }
+.join svg { width: min(46vh, 40vw, 440px); height: auto; aspect-ratio: 1; }
+.join path { fill: currentColor; }
+.join-alt { font-size: clamp(16px, 1.6vw, 22px); line-height: 1.6; color: var(--muted, #475569); }
+.join-alt strong { color: var(--text); }
+.join-code { display: inline-block; margin-top: 4px; font-size: 1.9em; letter-spacing: .08em; color: #4f46e5 !important; font-variant-numeric: tabular-nums; }
+.join-steps { display: grid; gap: clamp(14px, 2vh, 24px); }
+.join-steps h2 { font-size: clamp(26px, 3vw, 44px); line-height: 1.2; }
+.join-steps ol { list-style: none; display: grid; gap: clamp(10px, 1.8vh, 20px); counter-reset: s; padding: 0; margin: 0; }
+.join-steps li { counter-increment: s; display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center; }
+.join-steps li::before {
+  content: counter(s); grid-row: span 2; width: clamp(40px, 3.6vw, 56px); aspect-ratio: 1; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 800; font-size: clamp(20px, 2vw, 28px); color: #fff;
+  background: linear-gradient(135deg, #2563eb, #7c3aed);
+}
+.join-steps b { font-size: clamp(20px, 2.2vw, 32px); line-height: 1.3; }
+.join-steps span { font-size: clamp(15px, 1.4vw, 20px); color: var(--muted, #475569); }
+.join-steps .btn.big { justify-self: start; width: auto; padding-inline: 36px; min-height: 60px; font-size: 22px; }
+@media (max-width: 760px), (max-height: 520px) and (orientation: portrait) {
+  .join-card { grid-template-columns: 1fr; }
+  .join svg { width: min(60vw, 40vh); }
+}
+@media (max-width: 1100px) { .roster { max-width: calc(100vw - 40px); bottom: 84px; } }
 .overlay {
   position: absolute; inset: 0;
   display: grid; place-content: center; justify-items: center; gap: 14px;
@@ -456,6 +531,11 @@ dialog h2 { font-size: 26px; line-height: 1.35; }
   background: var(--brand); -webkit-background-clip: text; background-clip: text; color: transparent;
 }
 .sender .status { justify-self: center; }
+/* 開始投放前的三個步驟：iPad 系統跳出的畫面會蓋住網頁，所以要先講清楚 */
+.pad-steps { list-style: none; padding: 0; display: grid; gap: 10px; counter-reset: step; text-align: left; max-width: 520px; justify-self: center; }
+.pad-steps li { counter-increment: step; position: relative; padding: 12px 14px 12px 52px; border: 1px solid var(--border); border-radius: 14px; background: var(--solid); font-size: 17px; line-height: 1.5; }
+.pad-steps li::before { content: counter(step); position: absolute; left: 12px; top: 11px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--brand); color: #fff; font-weight: 800; font-size: 15px; }
+.pad-steps span { color: var(--muted); font-size: 15px; }
 .message:empty { display: none; }
 .message { padding: 14px 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--solid); }
 .error-message { border-color: var(--danger); color: var(--danger); }
@@ -542,3 +622,62 @@ dialog h2 { font-size: 26px; line-height: 1.35; }
   }
   .aurora i, .ring i, .scan, .radar i, .shine { animation: none !important; }
 }
+
+/* 投放端：電腦幫這台編的號碼 */
+#cast-label {
+  justify-self: center; padding: 4px 16px; border-radius: 99px;
+  background: rgb(79 70 229 / .12); color: #4338ca; font-weight: 700; font-size: 18px;
+}
+
+/* ---------- 回報問題（feedback.js） ---------- */
+
+.fb-btn {
+  position: fixed; right: 0; top: 46%; z-index: 50;
+  display: grid; place-items: center; width: 44px; height: 48px; padding: 0;
+  border: 0; border-radius: 14px 0 0 14px;
+  background: rgb(30 41 59 / .72); color: #fff; cursor: pointer;
+  box-shadow: 0 2px 10px rgb(0 0 0 / .22);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+  transition: width .25s var(--out), background .2s;
+}
+.fb-btn:hover { width: 52px; background: rgb(30 41 59 / .88); }
+.fb-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.fb-btn svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* 電腦正在顯示投放畫面時不出現，免得投影在大螢幕上；這時從「連線資訊」裡的「回報問題」開 */
+body:has(#stage:not([hidden])) .fb-btn { display: none; }
+.fb-sheet { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 24px; }
+.fb-form { display: grid; gap: 10px; }
+.fb-head { display: flex; align-items: center; gap: 10px; }
+.fb-head h2 { flex: 1; font-size: 24px; }
+.fb-close { width: 44px; height: 44px; border: 0; border-radius: 22px; background: rgb(15 23 42 / .07); font: inherit; cursor: pointer; }
+.fb-preview { padding: 8px; border-radius: 14px; background: rgb(15 23 42 / .06); color: var(--muted); font-size: 15px; text-align: center; }
+.fb-preview img { display: block; max-width: 100%; max-height: min(26vh, 220px); margin: 0 auto 6px; border-radius: 8px; }
+.fb-form label { font-weight: 600; }
+.fb-form .field { max-width: none; }
+.fb-form textarea.field { min-height: 110px; }
+.fb-send { width: 100%; }
+.fb-done { padding: 30px 0; text-align: center; font-size: 22px; font-weight: 700; }
+.fb-done .note { font-weight: 400; }
+@media print { .fb-btn, .fb-sheet { display: none !important; } }
+
+.fb-shooting *, .fb-shooting *::before, .fb-shooting *::after { animation: none !important; transition: none !important; }
+
+/* 管理頁的回報清單 */
+.fb-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.fb-tabs .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.fb-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 12px; }
+.fb-item { display: grid; gap: 8px; padding: 16px 18px; border-radius: 16px; background: var(--solid); border: 1px solid var(--line); }
+.fb-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; color: var(--muted); font-size: 15px; }
+.fb-meta b { color: var(--text); font-size: 17px; }
+.fb-msg { white-space: pre-wrap; overflow-wrap: anywhere; }
+.fb-shot { justify-self: start; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: none; cursor: zoom-in; overflow: hidden; }
+.fb-shot img { display: block; max-width: min(100%, 360px); }
+.fb-shot.big { cursor: zoom-out; }
+.fb-shot.big img { max-width: 100%; }
+.fb-item details { font-size: 15px; }
+.fb-item summary { cursor: pointer; color: var(--primary); min-height: 32px; }
+.fb-ctx { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin-top: 6px; }
+.fb-ctx dt { color: var(--muted); }
+.fb-ctx dd { margin: 0; overflow-wrap: anywhere; }
+.fb-ctx ol { margin: 0; padding-left: 0; list-style: none; font-variant-numeric: tabular-nums; }
+.fb-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }

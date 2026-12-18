@@ -8,6 +8,7 @@ import {
   randomCode, randomToken, readSession, writeSession,
 } from './common.js';
 import { backdrop, confetti, pointerGlow, swap, tilt } from './fx.js';
+import { setupFeedback } from './feedback.js';
 import { qrPath } from './qr.js';
 
 const CONNECT_TIMEOUT_MS = 20_000; // 這麼久還沒連上就提示可能的原因
@@ -15,14 +16,20 @@ const LOST_LIMIT_MS = 60_000;      // 斷線這麼久沒恢復就回到等待畫
 const BEAT_LATE_MS = 6_000;        // iPad 網頁每 2 秒報到一次，超過就算暫停執行
 const TURN_WAIT_MS = 800;          // iPad 轉向後，等畫面換好大小再決定要不要補轉
 
-const video = $('video');
+const MAX_GRID = 9;                // 並排最多幾台，排成 3×3
+const MAX_LIVE = 12;               // 同時連著的裝置最多幾台，其他的排隊，不先建立連線
 const stayAwake = keepAwake();
 let identity;         // { code, token, key }
 let room;             // 與配對伺服器的連線
 let ice = [];
 let relay = false;
-let cast = null;      // 目前的投放：{ from, sid, pc, queue, ... }
-let challenger = null; // 投放中又有別台想投：{ from, sid, offer, candidates }
+const casts = new Map(); // 連著的投放，裝置編號 → { from, sid, pc, queue, tile, video, ... }
+let held = [];           // 排隊、還沒建立連線的：{ from, sid, offer, candidates }
+let shown = [];          // 顯示在電腦上的裝置
+let wanted = readSession('shown') ?? []; // 上次顯示的，電腦重新整理後各台重新連上時照原樣排
+let focus = null;        // 並排時放大的那一台
+let layout = readSession('layout') === 'single' ? 'single' : 'grid'; // grid：最多 9 台並排；single：一次一台
+const labels = new Map(readSession('labels') ?? []); // 裝置編號 → 幾號，讓老師叫得出來
 let log = [];
 let loginExpired = false;
 let guest = false;    // 沒登入，用遊客身分試用
@@ -54,7 +61,7 @@ function openRoom() {
       if (reason === 'login') {
         // 登入過期。投放中的畫面是兩台裝置直接連，不要打斷，等結束再重新登入
         loginExpired = true;
-        if (!cast) goLogin();
+        if (!casts.size) goLogin();
         return;
       }
       setStatus('這組代碼已在另一個分頁開啟。要在這裡接收，請按「更換代碼」', false);
@@ -83,8 +90,12 @@ function drawCode() {
   }));
   // 通行碼放在 # 後面，瀏覽器不會把它送到伺服器
   const { size, path } = qrPath(`${location.origin}/send#${identity.code}.${identity.key}`);
-  $('qr').setAttribute('viewBox', `0 0 ${size} ${size}`);
-  $('qr').firstElementChild.setAttribute('d', path);
+  for (const qr of [$('qr'), $('join-qr')]) {
+    qr.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    qr.firstElementChild.setAttribute('d', path);
+  }
+  $('join-site').textContent = `${location.host}/send`;
+  $('join-code').textContent = formatCode(identity.code);
 }
 
 function setStatus(text, on) {
@@ -98,7 +109,7 @@ function showPaired(celebrate = false) {
   $('qr-card').classList.toggle('paired', on);
   $('paired').hidden = !on;
   $('lobby').dataset.step = on ? '2' : '1';
-  if (cast) return;
+  if (casts.size) return;
   setStatus(on ? '裝置已配對，等待按下「開始投放」' : '等待裝置連線', true);
   if (on && celebrate) {
     const r = $('qr-card').getBoundingClientRect();
@@ -129,14 +140,21 @@ function onMessage(msg) {
       closeAsk(msg.id);
       break;
     case 'sender-online':
-      // iPad 重新整理了網頁，原本的投放就不會再回來
-      if (cast?.from === msg.id && msg.fresh) endCast();
+      // 裝置重新整理了網頁，原本的投放就不會再回來
+      if (msg.fresh) {
+        endCast(msg.id);
+        dropHeld(msg.id);
+      }
       paired.add(msg.id);
+      labelOf(msg.id);
       showPaired(msg.fresh);
+      drawRoster();
       break;
     case 'sender-offline':
       paired.delete(msg.id);
+      dropHeld(msg.id); // 重新連上時會再報名一次
       showPaired();
+      drawRoster();
       break;
     case 'trial':
       endsAt = Math.min(endsAt || Infinity, Date.now() + msg.left); // 伺服器記的時間，只會提早
@@ -215,17 +233,26 @@ $('ask').addEventListener('cancel', (e) => {
 
 const signal = (to, data) => room.send({ t: 'signal', to, data });
 
+function labelOf(id) {
+  if (!labels.has(id)) {
+    labels.set(id, Math.max(0, ...labels.values()) + 1);
+    writeSession('labels', [...labels].slice(-60));
+  }
+  return labels.get(id);
+}
+
 function onSignal(from, data) {
-  const current = cast?.from === from && cast.sid === data.sid ? cast : null;
-  const waiting = challenger?.from === from && challenger.sid === data.sid ? challenger : null;
+  const me = casts.get(from);
+  const current = me?.sid === data.sid ? me : null;
+  const waiting = held.find((h) => h.from === from && h.sid === data.sid);
   if (data.kind === 'offer') return onOffer(from, data, current, waiting);
   if (data.kind === 'ice') {
     if (current) current.queue.add(data.candidate);
     else waiting?.candidates.push(data.candidate);
   }
   if (data.kind === 'stop') {
-    if (current) stopped(data.reason);
-    if (waiting) dropChallenger();
+    if (current) stopped(current, data.reason);
+    if (waiting) dropHeld(from);
   }
 }
 
@@ -233,52 +260,48 @@ function onOffer(from, offer, current, waiting) {
   if (current) return answer(current, offer); // 同一次投放重新協商（例如換了網路）
   if (waiting) {
     waiting.offer = offer;
-    return signal(from, { kind: 'hold', sid: offer.sid });
+    return signal(from, { kind: 'hold', sid: offer.sid, label: labelOf(from) });
   }
-  if (cast && cast.from !== from) {
-    if (challenger) return signal(from, { kind: 'reject', sid: offer.sid });
-    challenger = { from, sid: offer.sid, offer, candidates: [] };
-    signal(from, { kind: 'hold', sid: offer.sid });
-    return ask({
-      id: offer.sid,
-      title: '要換另一台裝置投放嗎？',
-      text: '目前的投放會結束，改成顯示新的裝置。',
-      yes: '切換',
-      no: '不要',
-      onYes() {
-        const next = challenger;
-        challenger = null;
-        if (!next) return;
-        endCast(true);
-        startCast(next.from, next.offer, next.candidates);
-      },
-      onNo() {
-        signal(from, { kind: 'reject', sid: offer.sid });
-        challenger = null;
-      },
-    });
+  // 同一台裝置重新開始投放：換掉舊的，留在原本的位置
+  const place = shown.indexOf(from);
+  if (casts.has(from)) endCast(from, false, undefined, true);
+  dropHeld(from);
+  if (casts.size >= MAX_LIVE) {
+    held.push({ from, sid: offer.sid, offer, candidates: [] });
+    signal(from, { kind: 'hold', sid: offer.sid, label: labelOf(from) });
+    return drawRoster();
   }
-  endCast();
-  startCast(from, offer, []);
+  startCast(from, offer, [], place);
 }
 
-function dropChallenger() {
-  const { sid } = challenger;
-  challenger = null;
-  closeAsk(sid);
+function dropHeld(from) {
+  const before = held.length;
+  held = held.filter((h) => h.from !== from);
+  if (held.length !== before) drawRoster();
 }
 
-function startCast(from, offer, candidates) {
+/** place：要放在畫面上的哪一格，-1 是有空位才放 */
+function startCast(from, offer, candidates, place = -1) {
+  const first = $('stage').hidden;
   const pc = new RTCPeerConnection({ iceServers: ice });
-  const me = (cast = {
-    from, sid: offer.sid, pc, queue: candidateQueue(pc),
+  const tile = $('tile-template').content.firstElementChild.cloneNode(true);
+  const video = tile.querySelector('video');
+  const me = {
+    from, sid: offer.sid, pc, queue: candidateQueue(pc), tile, video, label: labelOf(from),
     startedAt: Date.now(), connected: false, muted: false, lastBeat: 0, beatLate: false, lostAt: 0,
-  });
-  log = [];
-  shape = '';
-  wide = null;
-  turn(0);
-  note('開始連線');
+    turned: 0, shape: '', wide: null, on: null,
+  };
+  casts.set(from, me);
+  tile.dataset.label = me.label;
+  tile.querySelector('.tag').textContent = `${me.label} 號`;
+  tile.onclick = (e) => !e.target.closest('button') && toggleFocus(from);
+  tile.querySelector('[data-turn]').onclick = () => manualTurn(me);
+  tile.querySelector('[data-close]').onclick = () => endCast(from, true);
+  video.addEventListener('resize', () => onResize(me));
+  $('tiles').append(tile);
+  if (!casts.size) log = [];
+  note(me, '開始連線');
+
   pc.onicecandidate = (e) => e.candidate && signal(from, { kind: 'ice', sid: me.sid, candidate: e.candidate });
   pc.ontrack = (e) => {
     // 盡量不緩衝，讓寫字時筆跡跟得上
@@ -288,35 +311,44 @@ function startCast(from, offer, candidates) {
   };
   pc.ondatachannel = (e) => {
     me.channel = e.channel;
-    e.channel.onmessage = (m) => me === cast && onControl(me, JSON.parse(m.data));
+    e.channel.onopen = () => tell(me, !!me.small, true);
+    e.channel.onmessage = (m) => casts.get(from) === me && onControl(me, JSON.parse(m.data));
   };
   pc.onconnectionstatechange = () => {
-    if (me !== cast) return;
+    if (casts.get(from) !== me) return;
     const state = pc.connectionState;
-    note(`連線狀態：${STATE_TEXT[state] ?? state}`);
+    note(me, `連線狀態：${STATE_TEXT[state] ?? state}`);
     if (state === 'connected') {
       if (!me.connected && limit) {
         endsAt ||= Date.now() + limit * 1000;
         room.send({ t: 'started', from });
-        startTimer(me);
+        startTimer();
       }
       me.connected = true;
       me.lostAt = 0;
     } else if ((state === 'disconnected' || state === 'failed') && !me.lostAt) {
       me.lostAt = Date.now();
     }
-    render();
+    render(me);
   };
   for (const c of candidates) me.queue.add(c);
-  // 投放畫面從 QR Code 的位置展開
-  swap('stage', () => {
-    $('lobby').hidden = true;
-    $('stage').hidden = false;
-  }, $('qr-card'));
-  scene.pause(true);
-  stayAwake(true);
-  wakeBar();
-  render();
+
+  const rank = (id) => (wanted.includes(id) ? wanted.indexOf(id) : Infinity);
+  if (place >= 0 && place <= shown.length) shown.splice(place, 0, from);
+  else if (wanted.includes(from)) shown = [...shown, from].sort((x, y) => rank(x) - rank(y));
+  else if (shown.length < capacity()) shown.push(from);
+  arrange();
+  if (first) {
+    // 投放畫面從 QR Code 的位置展開
+    swap('stage', () => {
+      $('lobby').hidden = true;
+      $('stage').hidden = false;
+    }, $('qr-card'));
+    scene.pause(true);
+    stayAwake(true);
+    wakeBar();
+  }
+  render(me);
   answer(me, offer);
 }
 
@@ -325,12 +357,12 @@ const STATE_TEXT = { new: '準備', connecting: '連線中', connected: '已連�
 async function answer(me, offer) {
   // 協商要一個一個來，避免兩次要求交錯
   me.work = (me.work ?? Promise.resolve()).then(async () => {
-    if (me !== cast) return;
+    if (casts.get(me.from) !== me) return;
     await me.pc.setRemoteDescription({ type: 'offer', sdp: offer.sdp });
     await me.queue.flush();
     await me.pc.setLocalDescription(await me.pc.createAnswer());
-    signal(me.from, { kind: 'answer', sid: me.sid, n: offer.n, sdp: me.pc.localDescription.sdp });
-  }).catch((err) => note(`協商失敗：${err.message}`));
+    signal(me.from, { kind: 'answer', sid: me.sid, n: offer.n, sdp: me.pc.localDescription.sdp, label: me.label });
+  }).catch((err) => note(me, `協商失敗：${err.message}`));
 }
 
 function onControl(me, data) {
@@ -338,43 +370,77 @@ function onControl(me, data) {
     me.lastBeat = Date.now();
     if (me.beatLate) {
       me.beatLate = false;
-      note('投放網頁恢復執行');
+      note(me, '投放網頁恢復執行');
     }
   }
-  if (data.kind === 'log') note(`投放端：${data.text}`, data.at);
+  if (data.kind === 'log') note(me, `投放端：${data.text}`, data.at);
   if (data.kind === 'muted') {
     me.muted = data.value;
-    render();
+    render(me);
   }
   if (data.kind === 'facing' && [0, 90, 180, 270].includes(data.angle)) {
     me.facing = { angle: data.angle, landscape: !!data.landscape };
     followIpad(me);
   }
-  if (data.kind === 'stop') stopped(data.reason);
+  if (data.kind === 'stop') stopped(me, data.reason);
 }
 
-/** iPad 主動停止 */
-function stopped(reason) {
-  endCast();
+/** 告訴裝置它有沒有顯示在電腦上。沒顯示的先不送畫面；格子小（超過 4 台並排）時降低畫質，省下教室的網路 */
+function tell(me, small, force = false) {
+  const on = shown.includes(me.from);
+  if (!force && me.on === on && me.small === small) return;
+  me.on = on;
+  me.small = small;
+  if (me.channel?.readyState === 'open') me.channel.send(JSON.stringify({ kind: 'show', sid: me.sid, on, small, label: me.label }));
+}
+
+/** 投放的裝置主動停止 */
+function stopped(me, reason) {
+  endCast(me.from);
   if (reason === 'limit') trialOver();
 }
 
-/** notify：由電腦端主動結束，要告訴 iPad。reason：'limit' 是遊客時間到 */
-function endCast(notify = false, reason) {
-  if (!cast) return;
-  const { from, sid, pc, channel } = cast;
+/** notify：由電腦端主動結束，要告訴裝置。reason：'limit' 是遊客時間到。replacing：馬上會換成新的連線 */
+function endCast(from, notify = false, reason, replacing = false) {
+  const me = casts.get(from);
+  if (!me) return;
+  const { sid, pc, channel } = me;
   if (notify) {
     const end = { kind: 'end', sid, reason };
     signal(from, end);
     // 配對伺服器斷線時，改由兩台裝置之間的通道通知
     if (channel?.readyState === 'open') channel.send(JSON.stringify(end));
   }
-  clearInterval(cast.timer);
-  $('timer').hidden = true;
-  cast = null;
+  casts.delete(from);
+  clearTimeout(me.turnTimer);
   setTimeout(() => pc.close(), 200); // 留一點時間讓訊息送出去
-  video.srcObject = null;
+  me.video.srcObject = null;
+  me.tile.remove();
+  shown = shown.filter((id) => id !== from);
+  if (focus === from) focus = null;
+  if (replacing) return;
+  note(null, `${me.label} 號結束投放`);
+  // 有空位就讓排隊的補上
+  const next = held.shift();
+  if (next) startCast(next.from, next.offer, next.candidates);
+  if (casts.size) return arrange();
+  backToLobby();
+}
+
+function endAll(notify = false, reason) {
+  held = [];
+  for (const from of [...casts.keys()]) endCast(from, notify, reason, true);
+  backToLobby();
+}
+
+function backToLobby() {
+  clearInterval(timer);
+  timer = 0;
+  $('timer').hidden = true;
+  $('join').hidden = true;
   stayAwake(false);
+  drawRoster();
+  if ($('stage').hidden) return;
   swap('lobby', () => {
     $('stage').hidden = true;
     $('lobby').hidden = false;
@@ -384,16 +450,123 @@ function endCast(notify = false, reason) {
   if (loginExpired) goLogin();
 }
 
+/* ---------- 多台的版面 ---------- */
+
+const capacity = () => (layout === 'single' ? 1 : MAX_GRID);
+
+/** 依照 shown 排好畫面，沒顯示的裝置暫停送畫面 */
+function arrange() {
+  // 換成一次一台、或有裝置離開時，把空位補滿
+  shown = shown.filter((id) => casts.has(id)).slice(0, capacity());
+  for (const id of casts.keys()) if (shown.length < capacity() && !shown.includes(id)) shown.push(id);
+  if (!shown.includes(focus) || shown.length < 2) focus = null;
+  // 上次顯示的還連著、還沒重新投放過來，先別蓋掉，等它回來
+  const back = wanted.every((id) => shown.includes(id) || !paired.has(id) || (casts.has(id) && shown.length >= capacity()));
+  if (casts.size && back) writeSession('shown', (wanted = [...shown]));
+  const visible = focus ? [focus] : shown;
+  $('tiles').dataset.count = visible.length;
+  for (const me of casts.values()) {
+    const i = visible.indexOf(me.from);
+    me.tile.hidden = i < 0;
+    me.tile.style.order = i;
+    tell(me, visible.length > 4);
+  }
+  $('tiles').classList.toggle('many', casts.size > 1);
+  $('layout').hidden = casts.size < 2 && layout === 'grid';
+  $('layout').textContent = layout === 'grid' ? '一次一台' : '並排顯示';
+  $('rotate').hidden = visible.length > 1; // 並排時用每一格自己的「旋轉」
+  drawRoster();
+}
+
+/** 老師點名：把這台放上電腦。畫面滿了就換掉放大中的、或最早放上去的那一台 */
+function pick(from) {
+  const waiting = held.find((h) => h.from === from);
+  if (waiting) {
+    held = held.filter((h) => h !== waiting);
+    startCast(from, waiting.offer, waiting.candidates, 0);
+    if (layout === 'single' || shown.length > capacity()) shown = [from, ...shown.filter((id) => id !== from)];
+    return arrange();
+  }
+  if (!casts.has(from)) return;
+  if (shown.includes(from)) {
+    if (layout === 'grid' && shown.length > 1) focus = focus === from ? null : from;
+    return arrange();
+  }
+  if (shown.length >= capacity()) {
+    const out = focus ?? shown[0];
+    shown = shown.filter((id) => id !== out);
+  }
+  shown.push(from);
+  if (focus) focus = from;
+  arrange();
+}
+
+function toggleFocus(from) {
+  if (layout !== 'grid' || shown.length < 2) return;
+  focus = focus === from ? null : from;
+  arrange();
+}
+
+/** 左下角的名單：每台裝置一個號碼，點了就放上電腦 */
+function drawRoster() {
+  const items = [
+    ...[...casts.values()].map((me) => ({ id: me.from, label: me.label, state: shown.includes(me.from) ? 'on' : 'ready' })),
+    ...held.map((h) => ({ id: h.from, label: labelOf(h.from), state: 'held' })),
+  ].sort((x, y) => x.label - y.label);
+  $('roster').hidden = items.length < 2;
+  const title = { on: '在電腦上', ready: '準備好了', held: '排隊中' };
+  $('roster').replaceChildren(...items.map(({ id, label, state }) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `chip ${state}`;
+    btn.textContent = `${label} 號`;
+    btn.title = `${label} 號：${title[state]}`;
+    btn.setAttribute('aria-pressed', String(state === 'on'));
+    btn.onclick = () => pick(id);
+    return btn;
+  }));
+}
+
+$('layout').onclick = () => {
+  layout = layout === 'grid' ? 'single' : 'grid';
+  writeSession('layout', layout);
+  if (layout === 'single' && focus) shown = [focus, ...shown.filter((id) => id !== focus)];
+  focus = null;
+  arrange();
+};
+
+// 鍵盤按數字，直接叫幾號上台
+document.addEventListener('keydown', (e) => {
+  if ($('stage').hidden || e.ctrlKey || e.metaKey || e.altKey || !/^[1-9]$/.test(e.key)) return;
+  const id = [...labels].find(([, n]) => n === Number(e.key))?.[0];
+  if (id && (casts.has(id) || held.some((h) => h.from === id))) pick(id);
+});
+
+/** 加入說明放在畫面正中央，給全班看：按按鈕、Esc 或點外面的暗處都能收起來 */
+function showJoin(open) {
+  $('join').hidden = !open;
+  $('join-toggle').setAttribute('aria-expanded', String(open));
+  if (open) $('join-close').focus();
+}
+$('join-toggle').onclick = () => showJoin($('join').hidden);
+$('join-close').onclick = () => showJoin(false);
+$('join').addEventListener('click', (e) => { if (e.target === $('join')) showJoin(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('join').hidden) showJoin(false); });
+
 /* ---------- 遊客的時間限制 ---------- */
+
+let timer = 0;
 
 /** 之前已經開始計時（例如重新整理、換過代碼）就接著算 */
 function setTrial(left) {
   if (limit && left < limit * 1000) endsAt = Date.now() + left;
-  else if (limit && cast?.connected) room.send({ t: 'started', from: cast.from }); // 剛才的回報沒送到，補送
-  else endsAt = 0;
+  else if (limit && [...casts.values()].some((me) => me.connected)) {
+    for (const me of casts.values()) if (me.connected) room.send({ t: 'started', from: me.from }); // 剛才的回報沒送到，補送
+  } else endsAt = 0;
 }
 
-function startTimer(me) {
+function startTimer() {
+  if (timer) return;
   const show = () => {
     const left = endsAt - Date.now();
     if (left <= 0) return trialOver();
@@ -403,11 +576,11 @@ function startTimer(me) {
   };
   show();
   $('timer').hidden = false;
-  me.timer = setInterval(show, 200);
+  timer = setInterval(show, 200);
 }
 
 function trialOver() {
-  endCast(true, 'limit');
+  endAll(true, 'limit');
   setStatus('試用時間到了', false);
   ask({
     id: 'limit',
@@ -422,9 +595,8 @@ function trialOver() {
 
 /* ---------- 投放畫面 ---------- */
 
-function render() {
-  if (!cast) return;
-  const { connected, lostAt, muted, startedAt } = cast;
+function render(me) {
+  const { connected, lostAt, muted, startedAt } = me;
   let title = '';
   let text = '';
   if (!connected) {
@@ -442,22 +614,28 @@ function render() {
     title = '畫面暫停';
     text = '系統暫停了螢幕分享。請回到 iPad 或 Chromebook 上的投放網頁。';
   }
-  $('overlay').hidden = !title;
-  $('overlay-title').textContent = title;
-  $('overlay-text').textContent = text;
+  const overlay = me.tile.querySelector('.overlay');
+  overlay.hidden = !title;
+  overlay.querySelector('.overlay-title').textContent = title;
+  overlay.querySelector('.overlay-text').textContent = text;
 }
 
-setInterval(async () => {
-  const me = cast;
-  if (!me) return;
-  if (me.lostAt && Date.now() - me.lostAt > LOST_LIMIT_MS) return endCast(true);
+/** 資訊面板顯示的那一台：放大中的，或畫面上第一台 */
+const main = () => casts.get(focus ?? shown[0]);
+
+setInterval(() => {
+  for (const me of casts.values()) check(me);
+}, 2000);
+
+async function check(me) {
+  if (me.lostAt && Date.now() - me.lostAt > LOST_LIMIT_MS) return endCast(me.from, true);
   if (me.lastBeat && !me.beatLate && Date.now() - me.lastBeat > BEAT_LATE_MS) {
     me.beatLate = true;
-    note('投放網頁停止執行（可能切到背景）');
+    note(me, '投放網頁停止執行（可能切到背景）');
   }
-  render();
+  render(me);
   const stats = [...(await me.pc.getStats()).values()];
-  if (me !== cast) return;
+  if (casts.get(me.from) !== me) return;
   const inbound = stats.find((s) => s.type === 'inbound-rtp' && s.kind === 'video');
   const transport = stats.find((s) => s.type === 'transport');
   const pair = stats.find((s) => s.id === transport?.selectedCandidatePairId);
@@ -466,86 +644,93 @@ setInterval(async () => {
   const mbps = ((bytes - (me.bytes ?? 0)) * 8) / 2 / 1e6;
   me.bytes = bytes;
 
-  // 記錄切換 App 時畫面資料有沒有中斷；畫面靜止時資料也會很少，所以只記錄、不跳警告
+  // 記錄切換 App 時畫面資料有沒有中斷；畫面靜止時資料也會很少，所以只記錄、不跳警告。沒顯示的本來就不送
   const flowing = mbps > 0.002;
-  if (me.connected && me.flowing !== undefined && me.flowing !== flowing) {
-    note(flowing ? '又收到畫面資料' : '沒有收到新的畫面資料');
+  if (me.on && me.connected && me.flowing !== undefined && me.flowing !== flowing) {
+    note(me, flowing ? '又收到畫面資料' : '沒有收到新的畫面資料');
   }
   if (me.connected) me.flowing = flowing;
+  const codec = byId(inbound?.codecId)?.mimeType;
+  if (codec && codec !== me.codec) {
+    me.codec = codec;
+    note(me, `畫面編碼：${codec.replace('video/', '')}`);
+  }
 
-  if ($('info').hidden) return;
+  if ($('info').hidden || main() !== me) return;
   const viaRelay = [pair?.localCandidateId, pair?.remoteCandidateId].some((id) => byId(id)?.candidateType === 'relay');
   showStats({
+    '顯示的是': `${me.label} 號`,
+    '連著的裝置': `${casts.size} 台${held.length ? `，排隊 ${held.length} 台` : ''}`,
     '連線方式': pair ? (viaRelay ? '經過中繼' : '直接連線') : '—',
+    '畫面編碼': me.codec?.replace('video/', '') ?? '—',
     '畫面大小': inbound?.frameWidth ? `${inbound.frameWidth} × ${inbound.frameHeight}` : '—',
     '每秒張數': inbound?.framesPerSecond ?? '—',
     '流量': `${mbps.toFixed(1)} Mbps`,
     '來回延遲': pair?.currentRoundTripTime !== undefined ? `${Math.round(pair.currentRoundTripTime * 1000)} 毫秒` : '—',
     '中繼伺服器': relay ? '已設定' : '未設定',
   });
-}, 2000);
+}
 
 /* ---------- iPad 轉向 ---------- */
 
 // iPadOS 的 Safari 在 iPad 轉向時，送來的畫面不一定會跟著轉。沒有轉的話由這裡補轉；
-// iPad 沒辦法回報方向時（網頁在背景），老師可以按「旋轉畫面」
-let turned = 0;   // 目前轉了幾度，可以超過 360，動畫才會走最近的方向
-let shape = '';   // 上次記錄的畫面比例
-let wide = null;  // 收到的畫面是不是橫的，還沒收到是 null
-
-function turn(degrees) {
-  turned = degrees;
-  video.style.setProperty('--turn', `${turned}deg`);
-  video.classList.toggle('sideways', turned % 180 !== 0);
+// iPad 沒辦法回報方向時（網頁在背景），老師可以按「旋轉畫面」。每一格各自記錄：
+// turned 是目前轉了幾度（可以超過 360，動畫才會走最近的方向），shape 是上次記錄的畫面比例，wide 是畫面是不是橫的
+function turn(me, degrees) {
+  me.turned = degrees;
+  me.video.style.setProperty('--turn', `${degrees}deg`);
+  me.video.classList.toggle('sideways', degrees % 180 !== 0);
 }
 
 /** 轉到指定角度，走最近的方向 */
-function turnTo(target) {
-  const diff = (((target - turned) % 360) + 360) % 360;
-  if (diff) turn(turned + (diff > 180 ? diff - 360 : diff));
+function turnTo(me, target) {
+  const diff = (((target - me.turned) % 360) + 360) % 360;
+  if (diff) turn(me, me.turned + (diff > 180 ? diff - 360 : diff));
   return diff !== 0;
 }
+const angleOf = (me) => ((me.turned % 360) + 360) % 360;
 
 /** 等畫面穩定後，依照 iPad 回報的方向補轉 */
 function followIpad(me) {
   clearTimeout(me.turnTimer);
   me.turnTimer = setTimeout(() => {
-    if (me !== cast || !me.facing || wide === null) return;
+    if (casts.get(me.from) !== me || !me.facing || me.wide === null) return;
     const { angle, landscape } = me.facing;
-    if (!me.frozen && landscape === wide) {
+    if (!me.frozen && landscape === me.wide) {
       me.upright = angle; // 形狀和 iPad 一致，這個角度的畫面是正的
-      turnTo(0);
+      turnTo(me, 0);
       return;
     }
     // 形狀不一致，代表畫面固定在同一個方向，內容是側躺的。
     // iPad 往左轉（角度增加）時內容會往右倒，所以往回轉；沒看過正的畫面，就當作直放時是正的
     me.frozen = true;
-    if (turnTo((me.upright ?? 0) - angle)) note(`自動旋轉畫面，目前 ${((turned % 360) + 360) % 360} 度`);
+    if (turnTo(me, (me.upright ?? 0) - angle)) note(me, `自動旋轉畫面，目前 ${angleOf(me)} 度`);
   }, TURN_WAIT_MS);
 }
 
-$('rotate').onclick = () => {
-  turn(turned + 90);
-  note(`手動旋轉畫面，目前 ${((turned % 360) + 360) % 360} 度`);
-};
-video.addEventListener('resize', () => {
-  const { videoWidth: w, videoHeight: h } = video;
+function manualTurn(me) {
+  if (!me) return;
+  turn(me, me.turned + 90);
+  note(me, `手動旋轉畫面，目前 ${angleOf(me)} 度`);
+}
+$('rotate').onclick = () => manualTurn(main());
+
+function onResize(me) {
+  const { videoWidth: w, videoHeight: h } = me.video;
   if (!w || !h) return;
-  if (wide !== w > h) {
+  if (me.wide !== w > h) {
     // 送來的畫面自己轉了，不用再補轉
-    if (wide !== null) turnTo(0);
-    wide = w > h;
-    if (cast) {
-      cast.frozen = false;
-      followIpad(cast);
-    }
+    if (me.wide !== null) turnTo(me, 0);
+    me.wide = w > h;
+    me.frozen = false;
+    followIpad(me);
   }
   // 只在比例改變時記錄，網路慢而縮小畫面不算
   const next = (w / h).toFixed(1);
-  if (next === shape) return;
-  shape = next;
-  note(`收到的畫面是 ${w} × ${h}（${w > h ? '橫向' : '直向'}）`);
-});
+  if (next === me.shape) return;
+  me.shape = next;
+  note(me, `收到的畫面是 ${w} × ${h}（${w > h ? '橫向' : '直向'}）`);
+}
 
 function showStats(rows) {
   $('stats').replaceChildren(...Object.entries(rows).flatMap(([name, value]) => {
@@ -557,9 +742,10 @@ function showStats(rows) {
   }));
 }
 
-function note(text, at = Date.now()) {
-  log.push({ at, text });
-  log = log.slice(-100);
+/** me：哪一台的紀錄，多台時加上號碼 */
+function note(me, text, at = Date.now()) {
+  log.push({ at, text: me && casts.size > 1 ? `${me.label} 號：${text}` : text });
+  log = log.slice(-200);
   $('log').replaceChildren(...log.map((item) => {
     const li = document.createElement('li');
     li.textContent = logLine(item);
@@ -567,6 +753,10 @@ function note(text, at = Date.now()) {
   }));
 }
 const logLine = ({ at, text }) => `${new Date(at).toLocaleTimeString('zh-TW', { hour12: false })}　${text}`;
+
+// 回報問題：右側的按鈕（投放中藏起來，免得投影在大螢幕上），投放中從「連線資訊」裡的按鈕開
+const report = setupFeedback({ page: '電腦', log: () => log.map(logLine) });
+$('report').onclick = report;
 
 $('copy-log').onclick = async () => {
   await navigator.clipboard.writeText(log.map(logLine).join('\n'));
@@ -577,7 +767,7 @@ $('info-toggle').onclick = () => {
   $('info').hidden = !$('info').hidden;
   $('info-toggle').setAttribute('aria-expanded', String(!$('info').hidden));
 };
-$('stop').onclick = () => endCast(true);
+$('stop').onclick = () => endAll(true);
 $('new-code').onclick = changeCode;
 
 for (const btn of document.querySelectorAll('[data-fullscreen]')) {
@@ -630,6 +820,7 @@ async function start() {
     const me = await res.json();
     $('account-email').textContent = me.email;
     $('account-admin').hidden = !me.admin;
+    if (me.feedback) $('account-admin').textContent = `名單與密碼・回報 ${me.feedback} 則`;
   }
   $('account').hidden = guest;
   $('guest').hidden = !guest;

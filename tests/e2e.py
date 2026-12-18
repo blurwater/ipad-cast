@@ -50,11 +50,11 @@ FAKE_SCREEN = """
 }
 """
 
-# 收到的影片右下角的顏色
+# 收到的影片右下角的顏色。label 是幾號那一格，沒給就是畫面上第一格
 PIXEL = """
-() => {
-  const v = document.getElementById('video');
-  if (!v.srcObject || !v.videoWidth) return null;
+(label) => {
+  const v = document.querySelector(label ? `.tile[data-label="${label}"] video` : '.tile:not([hidden]) video');
+  if (!v?.srcObject || !v.videoWidth) return null;
   const c = document.createElement('canvas'); c.width = 1; c.height = 1;
   const g = c.getContext('2d');
   g.drawImage(v, v.videoWidth - 60, v.videoHeight - 60, 20, 20, 0, 0, 1, 1);
@@ -178,6 +178,8 @@ class Bench:
         """scale：同時開很多組時把畫面縮小，不然瀏覽器編碼不過來，每一步都會慢好幾秒"""
         page = self.page("iPad", viewport={"width": 820, "height": 1180})
         page.add_init_script(f"({FAKE_SCREEN})('{color}', {scale})")
+        # 留下建立的連線，測試可以看送出的畫質
+        page.add_init_script("window.pcs = []; const P = RTCPeerConnection; window.RTCPeerConnection = class extends P { constructor(...a) { super(...a); pcs.push(this); } };")
         page.goto(BASE + url)
         return page
 
@@ -199,11 +201,15 @@ def view(ipad, name):
     expect(ipad.locator(f'[data-view="{name}"]')).to_be_visible(timeout=12000)
 
 
-def wait_color(host, want, timeout=15000):
+def wait_color(host, want, timeout=15000, label=None):
     host.wait_for_function(
-        f"(want) => {{ const p = ({PIXEL})(); return p && p.every((v, i) => Math.abs(v - want[i]) < 30); }}",
-        arg=want, timeout=timeout,
+        f"([want, label]) => {{ const p = ({PIXEL})(label); return p && p.every((v, i) => Math.abs(v - want[i]) < 30); }}",
+        arg=[want, label], timeout=timeout,
     )
+
+
+VIDEO = "document.querySelector('.tile video')"
+
 
 
 def start_by_qr(b, host, color="rgb(200,30,30)"):
@@ -230,11 +236,12 @@ def 掃碼投放_結束(b):
     ipad.click("#start")
     expect(ipad.locator("#cast-status")).to_have_text("正在投放", timeout=15000)
     wait_color(host, [200, 30, 30])
-    expect(host.locator("#overlay")).to_be_hidden()
+    expect(host.locator(".tile .overlay")).to_be_hidden()
     host.mouse.move(300, 300)
     host.click("#info-toggle")
     host.wait_for_timeout(4500)
-    size = host.evaluate("[video.videoWidth, video.videoHeight]")
+    size = host.evaluate(f"[{VIDEO}.videoWidth, {VIDEO}.videoHeight]")
+    expect(host.locator("#log")).to_contain_text("畫面編碼：")
     assert max(size) <= 1920, f"長邊應縮到 1920 以內，實際 {size}"
     shot(host, "3-電腦投放中")
     shot(ipad, "4-iPad投放中")
@@ -330,7 +337,7 @@ def Chromebook_輸入代碼投放(b):
     # 只分享分頁時要提醒
     book.evaluate("window.surface = 'browser'")
     book.click("#start")
-    expect(book.locator("#cast-text")).to_contain_text("只分享一個分頁", timeout=15000)
+    expect(book.locator("#cast-text")).to_contain_text("只分享這個分頁", timeout=15000)
     wait_color(host, [200, 30, 30])
     shot(book, "52-Chromebook只分享分頁")
 
@@ -396,7 +403,7 @@ def 配對伺服器斷線_畫面不中斷(b):
     ipad.wait_for_function("() => socks.length >= 2 && socks.at(-1).readyState === 1")
     host.wait_for_timeout(1500)
     wait_color(host, [200, 30, 30])
-    expect(host.locator("#overlay")).to_be_hidden()
+    expect(host.locator(".tile .overlay")).to_be_hidden()
     expect(ipad.locator("#cast-status")).to_have_text("正在投放")
     # 重連後，電腦端的「結束投放」仍然有效
     host.mouse.move(200, 200)
@@ -409,12 +416,13 @@ def 系統停止與暫停分享(b):
     ipad = start_by_qr(b, host)
     wait_color(host, [200, 30, 30])
     ipad.evaluate("fakeScreen.track.dispatchEvent(new Event('mute'))")
-    expect(host.locator("#overlay-title")).to_have_text("畫面暫停")
+    expect(host.locator(".tile .overlay-title")).to_have_text("畫面暫停")
     ipad.evaluate("fakeScreen.track.dispatchEvent(new Event('unmute'))")
-    expect(host.locator("#overlay")).to_be_hidden()
+    expect(host.locator(".tile .overlay")).to_be_hidden()
     ipad.evaluate("fakeScreen.track.dispatchEvent(new Event('ended'))")
     view(ipad, "ready")
     expect(host.locator("#lobby")).to_be_visible()
+    expect(host.locator("#log")).to_contain_text("停止投放：系統停止了螢幕分享")
 
 
 # 假的 iPad：pad.angle 是從直放往左轉了幾度。真的 iPad 以橫放為 0 度，所以 screen.orientation.angle 和它不一樣。follow 為 false 時，擷取的畫面固定是直的，轉向後內容會側躺（實機測到的情況）
@@ -494,7 +502,7 @@ def 轉向_自動轉正(b):
     host.mouse.move(300, 300)
     host.click("#rotate")
     host.wait_for_timeout(5000)
-    assert host.evaluate("video.classList.contains('sideways')"), "手動旋轉被自動蓋掉了\n" + host.locator("#log").inner_text()
+    assert host.evaluate(f"{VIDEO}.classList.contains('sideways')"), "手動旋轉被自動蓋掉了\n" + host.locator("#log").inner_text()
     ipad.evaluate("() => { pad.hidden = false; pad.angle = 90; document.dispatchEvent(new Event('visibilitychange')); }")
     upright(host, True)
 
@@ -514,14 +522,14 @@ def 轉向_自動轉正(b):
         ipad.evaluate(rotate, angle)
         host.wait_for_timeout(1500)
         upright(host, angle == 90)
-        assert not host.evaluate("video.classList.contains('sideways')")
+        assert not host.evaluate(f"{VIDEO}.classList.contains('sideways')")
 
 
 def 轉向_手動旋轉(b):
     host = b.host()
     ipad = start_by_qr(b, host)
     wait_color(host, [200, 30, 30])
-    box = "() => { const r = video.getBoundingClientRect(); return [video.clientWidth, video.clientHeight, r.left, r.top, r.width, r.height].map(Math.round); }"
+    box = f"() => {{ const video = {VIDEO}; const r = video.getBoundingClientRect(); return [video.clientWidth, video.clientHeight, r.left, r.top, r.width, r.height].map(Math.round); }}"
     flat = [1440, 810, 0, 0, 1440, 810]
     assert host.evaluate(box) == flat, host.evaluate(box)
     # iPad 送來的畫面沒有轉：老師按按鈕，轉完仍然剛好放滿，四次回到原位
@@ -535,7 +543,7 @@ def 轉向_手動旋轉(b):
     shot(host, "42-旋轉畫面")
     # iPad 送來的畫面有換成直向：電腦自動跟著換，並留下紀錄
     ipad.evaluate("() => { const c = fakeScreen.canvas; [c.width, c.height] = [1640, 2360]; }")
-    host.wait_for_function("() => video.videoHeight > video.videoWidth")
+    host.wait_for_function(f"() => {VIDEO}.videoHeight > {VIDEO}.videoWidth")
     expect(host.locator("#log")).to_contain_text("（直向）")
     host.wait_for_timeout(500)  # 等旋轉動畫播完
     assert host.evaluate(box) == flat, "畫面自己轉了，手動轉的角度要歸零"
@@ -547,24 +555,127 @@ def 轉向_手動旋轉(b):
     assert host.evaluate(box) == flat, host.evaluate(box)
 
 
-def 第二台iPad_要電腦同意才切換(b):
+COLORS = {"紅": [200, 30, 30], "藍": [20, 60, 200], "綠": [30, 160, 60], "黃": [220, 190, 20], "紫": [140, 40, 180]}
+
+
+def tile_count(host):
+    return host.evaluate("document.querySelectorAll('.tile:not([hidden])').length")
+
+
+def 多台並排_點一格放大(b):
+    host = b.host()
+    pads = {}
+    for i, (name, rgb) in enumerate(COLORS.items(), 1):
+        pads[name] = start_by_qr(b, host, "rgb({},{},{})".format(*rgb)) if i == 1 else None
+        if i > 1:
+            # 掃 QR Code 的都直接加入，不用電腦允許
+            pad = b.ipad(link_of(host), "rgb({},{},{})".format(*rgb), scale=.5)
+            view(pad, "ready")
+            expect(host.locator("#ask")).to_be_hidden()
+            pad.click("#start")
+            pads[name] = pad
+        expect(pads[name].locator("#cast-label")).to_have_text(f"你是 {i} 號", timeout=15000)
+        wait_color(host, rgb, label=i)
+    # 5 台排成 3×2，超過 4 台時每台改送小一點的畫面
+    assert tile_count(host) == 5
+    expect(host.locator("#roster .chip.on")).to_have_count(5)
+    edge = "() => { const s = window.pcs?.at(-1)?.getSenders()[0]; return s?.getParameters().encodings[0].maxBitrate; }"
+    pads["紫"].wait_for_function(f"() => ({edge})() === 2500000")
+    host.mouse.move(300, 300)
+    shot(host, "60-五台並排")
+    shot(pads["紫"], "61-投放端號碼")
+    # 點一格放大，那一台恢復高畫質；再點一次回到並排
+    host.click('.tile[data-label="2"]', position={"x": 100, "y": 100})
+    assert tile_count(host) == 1
+    wait_color(host, COLORS["藍"])
+    pads["藍"].wait_for_function(f"() => ({edge})() === 8000000")
+    shot(host, "62-放大一格")
+    host.click('.tile[data-label="2"]', position={"x": 100, "y": 100})
+    assert tile_count(host) == 5
+    # 有一台停止，其他的重新排好
+    pads["藍"].click("#stop")
+    expect(host.locator(".tile")).to_have_count(4)
+    assert tile_count(host) == 4
+    pads["紫"].wait_for_function(f"() => ({edge})() === 8000000")
+    # 結束其中一格，只有那一台停止
+    host.mouse.move(300, 300)
+    host.locator('.tile[data-label="3"]').hover()
+    host.click('.tile[data-label="3"] [data-close]')
+    expect(pads["綠"].locator("#ready-message")).to_have_text("電腦端結束了投放。")
+    expect(pads["黃"].locator("#cast-status")).to_have_text("正在投放")
+    assert tile_count(host) == 3
+    # 全部結束
+    host.mouse.move(300, 300)
+    host.click("#stop")
+    expect(host.locator("#lobby")).to_be_visible()
+    for name in ("紅", "黃", "紫"):
+        view(pads[name], "ready")
+
+
+def 一次一台_點名單切換(b):
     host = b.host()
     first = start_by_qr(b, host)
-    wait_color(host, [200, 30, 30])
-    second = b.ipad(link_of(host), "rgb(20,60,200)")
-    expect(second.locator("#busy-title")).to_have_text("等待電腦允許")  # QR Code 只讓第一台直接連上
+    wait_color(host, COLORS["紅"])
+    second = start_by_qr(b, host, "rgb(20,60,200)")
+    wait_color(host, COLORS["藍"], label=2)
+    host.mouse.move(300, 300)
+    host.click("#layout")
+    expect(host.locator("#layout")).to_have_text("並排顯示")
+    assert tile_count(host) == 1
+    expect(second.locator("#cast-status")).to_have_text("排隊中", timeout=15000)
+    # 投放中也能叫出 QR Code 讓別人加入
+    host.click("#join-toggle")
+    expect(host.locator("#join")).to_be_visible()
+    expect(host.locator("#join-code")).to_have_text(re.sub(r"(\d{3})(\d{3})", r"\1 \2", code_of(host)))
+    expect(host.locator("#join-title")).to_have_text("同學，這樣加入投放")
+    expect(host.locator("#join li")).to_have_count(4)
+    box = host.locator(".join-card").bounding_box()
+    vw = host.viewport_size["width"]
+    assert abs(box["x"] + box["width"] / 2 - vw / 2) < 4, "加入說明要在畫面正中央"
+    shot(host, "63-一次一台與加入")
+    host.click("#join-close")
+    expect(host.locator("#join")).to_be_hidden()
+    host.click("#join-toggle")
+    expect(host.locator("#join")).to_be_visible()
+    host.keyboard.press("Escape")
+    expect(host.locator("#join")).to_be_hidden()
+    host.click("#join-toggle")
+    host.mouse.click(8, 8)
+    expect(host.locator("#join")).to_be_hidden()
+    host.click("#roster .chip:has-text('2 號')")
+    wait_color(host, COLORS["藍"])
+    expect(second.locator("#cast-status")).to_have_text("正在投放", timeout=15000)
+    expect(first.locator("#cast-status")).to_have_text("排隊中", timeout=15000)
+    # 鍵盤按 1 換回 1 號
+    host.keyboard.press("1")
+    wait_color(host, COLORS["紅"])
+    expect(first.locator("#cast-status")).to_have_text("正在投放", timeout=15000)
+    # 重新整理後記得是一次一台
+    host.reload()
+    wait_color(host, COLORS["紅"])
+    expect(host.locator("#layout")).to_have_text("並排顯示")
+    host.mouse.move(300, 300)
+    host.click("#layout")
+    wait_color(host, COLORS["藍"], label=2)
+    assert tile_count(host) == 2
+
+
+def iPad加Chromebook_用代碼還是要允許(b):
+    host = b.host()
+    start_by_qr(b, host)
+    wait_color(host, COLORS["紅"])
+    # Chromebook 一起投：手動輸入代碼的，還是要電腦核對號碼後允許
+    pad = b.page("Chromebook", viewport={"width": 1366, "height": 768}, user_agent=CHROMEBOOK)
+    pad.add_init_script(f"({FAKE_SCREEN})('rgb(20,60,200)')")
+    pad.goto(BASE + "/send")
+    pad.fill("#code-input", code_of(host))
+    pad.click("#code-form button")
+    expect(pad.locator("#busy-title")).to_have_text("等待電腦允許")
     host.click("#ask-yes")
-    view(second, "ready")
-    second.click("#start")
-    expect(host.locator("#ask-title")).to_contain_text("要換另一台裝置")
-    expect(second.locator("#cast-status")).to_have_text("等待電腦切換")
-    host.click("#ask-no")
-    expect(second.locator("#ready-message")).to_contain_text("沒有切換")
-    wait_color(host, [200, 30, 30])
-    second.click("#start")
-    host.click("#ask-yes")
-    wait_color(host, [20, 60, 200])
-    expect(first.locator("#ready-message")).to_have_text("電腦端結束了投放。")
+    view(pad, "ready")
+    pad.click("#start")
+    wait_color(host, COLORS["藍"], label=2)
+    wait_color(host, COLORS["紅"], label=1)
 
 
 def 多台電腦同時使用_互不干擾(b):
@@ -855,7 +966,7 @@ def 遊客_只能試用一次_一分鐘自動結束(b):
     cheat_ipad = b.ipad(link_of(cheat), scale=0.25)
     view(cheat_ipad, "ready")
     # 再一間：電腦端的倒數被拿掉，還一直重送「開始」想拖延時間
-    replay = guest_host(b, [("if (left <= 0) return trialOver();", "room.send({ t: 'started', from: me.from });")])
+    replay = guest_host(b, [("if (left <= 0) return trialOver();", "for (const from of casts.keys()) room.send({ t: 'started', from });")])
     replay_ipad = b.ipad(link_of(replay), scale=0.25)
     view(replay_ipad, "ready")
     # 第三間：iPad 端的倒數被拿掉，也不回報開始，電腦端自己要停
@@ -1122,6 +1233,82 @@ def 亂打的網址_只給網頁檔案(b):
     page.wait_for_url("**/login")
 
 
+def report(page, text, kind=None):
+    """按右側（或 opener）的回報按鈕，等截圖好了再送出"""
+    sheet = page.locator(".fb-sheet")
+    expect(sheet).to_be_visible()
+    expect(sheet.locator(".fb-preview [role=status]")).to_have_text("已附上目前畫面", timeout=15000)
+    if kind:
+        sheet.locator("#fb-kind").select_option(kind)
+    sheet.locator("#fb-text").fill(text)
+    sheet.locator(".fb-send").click()
+    expect(sheet.locator(".fb-done")).to_be_visible(timeout=10000)
+    expect(sheet).to_be_hidden(timeout=5000)
+
+
+def 問題回報_送出與管理(b):
+    mark = f"測試{int(time.time() * 1000) % 1000000}"
+    host = b.host()
+    ipad = start_by_qr(b, host)
+    expect(ipad.locator("#cast-status")).to_have_text("正在投放", timeout=15000)
+    wait_color(host, [200, 30, 30])
+    # 電腦正在顯示投放畫面時，右側按鈕不出現（免得投影出去），改從連線資訊裡開
+    expect(host.locator(".fb-btn")).to_be_hidden()
+    ipad.click(".fb-btn")
+    expect(ipad.locator("#fb-kind")).to_have_value("cast")
+    report(ipad, f"{mark} iPad 投不上去")
+    host.mouse.move(300, 300)
+    host.click("#info-toggle")
+    host.click("#report")
+    report(host, f"{mark} 電腦畫面卡住", "bug")
+    # 沒登入的人在教學頁也能送
+    guide = b.page("教學", viewport={"width": 1280, "height": 800})
+    guide.goto(BASE + "/guide")
+    guide.click(".fb-btn")
+    report(guide, f"{mark} 教學看不懂", "confused")
+
+    # 伺服器會擋掉不對的內容，沒登入的人看不到清單
+    b.ignore = "4"
+    assert call(guide, "POST", "/api/feedback", {"kind": "hack", "text": "x"})["status"] == 400
+    assert call(guide, "POST", "/api/feedback", {"kind": "bug", "text": "  "})["status"] == 400
+    assert call(guide, "POST", "/api/feedback", {"kind": "bug", "text": "x", "shot": "data:image/svg+xml;base64,AAAA"})["status"] == 400
+    assert call(guide, "GET", "/api/feedback")["status"] == 401
+    teacher = b.signed_in(SCHOOL_TEACHER)
+    assert call(teacher, "GET", "/api/feedback")["status"] == 403
+    b.ignore = None
+
+    host.goto(BASE + "/")
+    expect(host.locator("#account-admin")).to_contain_text("回報")
+    host.goto(BASE + "/admin")
+    items = host.locator(".fb-item", has_text=mark)
+    expect(items).to_have_count(3)
+    pad = host.locator(".fb-item", has_text=f"{mark} iPad")
+    expect(pad.locator(".fb-meta")).to_contain_text("投不上去或畫面停住")
+    expect(pad.locator(".fb-meta")).to_contain_text("投放的裝置")
+    expect(pad.locator(".fb-shot img")).to_have_count(1)
+    pad.locator("summary").click()
+    expect(pad.locator(".fb-ctx")).to_contain_text("/send")
+    expect(pad.locator(".fb-ctx")).to_contain_text("擷取到螢幕")  # 投放端的連線紀錄
+    pc = host.locator(".fb-item", has_text=f"{mark} 電腦")
+    expect(pc.locator(".fb-meta")).to_contain_text(ADMIN)
+    shot(host, "回報-管理頁")
+    pc.get_by_role("button", name="處理好了").click()
+    expect(host.locator(".fb-item", has_text=mark)).to_have_count(2)
+    host.click("[data-fbf=done]")
+    done = host.locator(".fb-item", has_text=f"{mark} 電腦")
+    expect(done).to_have_count(1)
+    done.get_by_role("button", name="刪除").click()
+    done.get_by_role("button", name="確定刪除？（刪了不能復原）").click()
+    expect(host.locator(".fb-item", has_text=f"{mark} 電腦")).to_have_count(0)
+    # 收拾：把這次的其他兩則也刪掉
+    host.click("[data-fbf=open]")
+    for _ in range(2):
+        item = host.locator(".fb-item", has_text=mark).first
+        item.get_by_role("button", name="刪除").click()
+        item.get_by_role("button", name="確定刪除？（刪了不能復原）").click()
+    expect(host.locator(".fb-item", has_text=mark)).to_have_count(0)
+
+
 PUBLIC_TESTS = [沒登入_不能接收, 亂打的網址_只給網頁檔案, 遊客_只能試用一次_一分鐘自動結束, 遊客_剩餘時間晚到_倒數照樣開始, 遊客_換代碼不會重新計時, iPad上的其他瀏覽器_改用Safari, 教學_翻頁與展開]
 TESTS = [
     遊客_只能試用一次_一分鐘自動結束, 遊客_剩餘時間晚到_倒數照樣開始, 遊客_換代碼不會重新計時, 遊客和登入的人_房間分開, 教學_翻頁與展開,
@@ -1129,9 +1316,11 @@ TESTS = [
     亂打的網址_只給網頁檔案, 沒登入_不能接收, 假造或過期的憑證_都拒絕, 名單_加入後可用_移除後失效, 指定網域_帳號直接登入, 密碼登入_管理員可以修改,
     登出_房間關閉, 登出失敗_會說清楚,
     掃碼投放_結束, 配對標記_iPad離開就消失, 輸入代碼_允許, Chromebook_輸入代碼投放, 輸入代碼_拒絕與錯誤代碼, 等待中取消_詢問視窗會關閉, 更換代碼_舊連結失效,
-    電腦重新整理_自動恢復, 配對伺服器斷線_畫面不中斷, 系統停止與暫停分享, 轉向_自動轉正, 轉向_手動旋轉, 第二台iPad_要電腦同意才切換,
+    電腦重新整理_自動恢復, 配對伺服器斷線_畫面不中斷, 系統停止與暫停分享, 轉向_自動轉正, 轉向_手動旋轉,
+    多台並排_點一格放大, 一次一台_點名單切換, iPad加Chromebook_用代碼還是要允許,
     多台電腦同時使用_互不干擾,
     拒絕分享與不支援的裝置,
+    問題回報_送出與管理,
 ]
 
 
@@ -1151,7 +1340,8 @@ def main():
                 print(f"通過  {test.__name__}")
             except Exception as err:  # noqa: BLE001  逐項回報，不因一項失敗就停
                 failed += 1
-                print(f"失敗  {test.__name__}\n      {str(err)[:900]}")
+                line = "、".join(str(f.lineno) for f in __import__("traceback").extract_tb(err.__traceback__) if f.filename == __file__ and f.name != "main")
+                print(f"失敗  {test.__name__}（第 {line} 行）\n      {str(err)[:900]}")
                 if bench.errors:
                     print("      網頁錯誤：", bench.errors[:5])
             finally:
